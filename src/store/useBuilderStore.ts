@@ -7,6 +7,7 @@ import {
   type Breakpoint,
   type BreakpointConfig,
   type BuilderNode,
+  type ColorToken,
   type DesignTokens,
   type NodePropsMap,
   type NodeType,
@@ -216,7 +217,15 @@ export interface BuilderDocumentState {
 }
 
 export interface BuilderActions {
+  setProjectName: (name: string) => void;
+  renameNode: (nodeId: string, name: string) => void;
   addNode: <T extends NodeType>(input: AddNodeInput<T>) => string | null;
+  insertSubtree: (
+    parentId: string,
+    rootId: string,
+    subtreeNodes: BuilderNode[],
+    index?: number,
+  ) => string | null;
   deleteNode: (nodeId: string) => void;
   duplicateNode: (nodeId: string) => string | null;
   moveNode: (
@@ -233,6 +242,11 @@ export interface BuilderActions {
     nodeId: string,
     propsPatch: Partial<NodePropsMap[T]>,
   ) => void;
+  updateColorToken: (
+    tokenId: string,
+    patch: Partial<Omit<ColorToken, 'id'>>,
+  ) => void;
+  addColorToken: (token: ColorToken) => boolean;
   toggleVisibility: (nodeId: string) => void;
   toggleLock: (nodeId: string) => void;
   loadDocument: (document: ProjectDocument) => void;
@@ -241,6 +255,37 @@ export interface BuilderActions {
   selectNode: (nodeId: string | null) => void;
   setHoveredNode: (nodeId: string | null) => void;
   setActiveBreakpoint: (breakpoint: Breakpoint) => void;
+}
+
+/**
+ * Resolves the target container ID for inserting primitives or section blocks:
+ * - If `selectedNodeId` is an unlocked container (`frame` or `stack`), insert inside it.
+ * - Otherwise (leaf selected, locked container selected, or no selection), insert into the active page root.
+ */
+export function resolveInsertTargetId(
+  nodes: Record<string, BuilderNode>,
+  pages: Record<string, Page>,
+  activePageId: string,
+  selectedNodeId: string | null,
+): string | null {
+  const pageRootId = pages[activePageId]?.rootId ?? null;
+  if (selectedNodeId) {
+    const selected = nodes[selectedNodeId];
+    if (
+      selected &&
+      !selected.locked &&
+      CONTAINER_NODE_TYPES.has(selected.type)
+    ) {
+      return selected.id;
+    }
+  }
+  if (pageRootId) {
+    const rootNode = nodes[pageRootId];
+    if (rootNode && !rootNode.locked && CONTAINER_NODE_TYPES.has(rootNode.type)) {
+      return rootNode.id;
+    }
+  }
+  return null;
 }
 
 export type BuilderStore = BuilderDocumentState & BuilderActions;
@@ -269,6 +314,27 @@ export const useBuilderStore = create<BuilderStore>()(
       tokens: starterProject.tokens,
       pages: starterProject.pages,
       nodes: starterProject.nodes,
+
+      setProjectName: (name) => {
+        const trimmed = name.trim();
+        if (!trimmed || trimmed === get().projectName) return;
+        set((draft) => {
+          draft.projectName = trimmed;
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      renameNode: (nodeId, name) => {
+        const target = get().nodes[nodeId];
+        const trimmed = name.trim();
+        if (!target || !trimmed || target.name === trimmed) return;
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode) return;
+          draftNode.name = trimmed;
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
 
       addNode: (input) => {
         const currentNodes = get().nodes;
@@ -335,6 +401,46 @@ export const useBuilderStore = create<BuilderStore>()(
         }
 
         return newId;
+      },
+
+      insertSubtree: (parentId, rootId, subtreeNodes, index) => {
+        const currentNodes = get().nodes;
+        const parent = currentNodes[parentId];
+        if (!parent || parent.locked || !CONTAINER_NODE_TYPES.has(parent.type)) {
+          return null;
+        }
+        if (subtreeNodes.length === 0) {
+          return null;
+        }
+        for (const candidate of subtreeNodes) {
+          if (currentNodes[candidate.id]) {
+            return null;
+          }
+        }
+
+        set((draft) => {
+          const draftParent = draft.nodes[parentId];
+          if (!draftParent) return;
+
+          for (const node of subtreeNodes) {
+            const cloned = deepClone(node);
+            if (cloned.id === rootId) {
+              cloned.parentId = parentId;
+            }
+            draft.nodes[cloned.id] = cloned;
+          }
+
+          const insertIndex =
+            index === undefined
+              ? draftParent.childrenIds.length
+              : Math.max(0, Math.min(index, draftParent.childrenIds.length));
+
+          draftParent.childrenIds.splice(insertIndex, 0, rootId);
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        useEditorUIStore.getState().selectNode(rootId);
+        return rootId;
       },
 
       deleteNode: (nodeId) => {
@@ -531,6 +637,43 @@ export const useBuilderStore = create<BuilderStore>()(
 
           draft.updatedAt = new Date().toISOString();
         });
+      },
+
+      updateColorToken: (tokenId, patch) => {
+        const existing = get().tokens.colors[tokenId];
+        if (!existing) return;
+
+        set((draft) => {
+          const draftToken = draft.tokens.colors[tokenId];
+          if (!draftToken) return;
+          if (patch.name !== undefined) {
+            draftToken.name = patch.name;
+          }
+          if (patch.value !== undefined) {
+            draftToken.value = patch.value;
+          }
+          if (patch.description !== undefined) {
+            draftToken.description = patch.description;
+          }
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      addColorToken: (token) => {
+        const id = token.id.trim();
+        if (!id || get().tokens.colors[id]) {
+          return false;
+        }
+        set((draft) => {
+          draft.tokens.colors[id] = {
+            id,
+            name: token.name.trim() || id,
+            value: token.value.trim() || '#6366F1',
+            ...(token.description ? { description: token.description } : {}),
+          };
+          draft.updatedAt = new Date().toISOString();
+        });
+        return true;
       },
 
       toggleVisibility: (nodeId) => {
