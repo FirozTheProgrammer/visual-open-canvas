@@ -79,14 +79,14 @@ export function loadGoogleFont(fontFamily?: string): void {
   if (loadedFonts.has(match.name)) return;
   loadedFonts.add(match.name);
 
-  const selector = `link[data-jervese-font="${match.name}"]`;
+  const selector = `link[data-voc-font="${match.name}"]`;
   if (document.head.querySelector(selector)) return;
 
   const encoded = encodeURIComponent(match.name).replace(/%20/g, '+');
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = `https://fonts.googleapis.com/css2?family=${encoded}:wght@300;400;500;600;700;800&display=swap`;
-  link.setAttribute('data-jervese-font', match.name);
+  link.setAttribute('data-voc-font', match.name);
   document.head.appendChild(link);
 }
 

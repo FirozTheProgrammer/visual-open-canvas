@@ -12,20 +12,20 @@ export interface StoredProjectRecord {
   document: ProjectDocument;
 }
 
-class JerveseDB extends Dexie {
+class VisualOpenCanvasDB extends Dexie {
   projects!: Table<StoredProjectRecord, string>;
 
   constructor() {
-    super('jervese-builder-db');
+    super('visual-open-canvas-db');
     this.version(1).stores({
       projects: 'id, name, updatedAt',
     });
   }
 }
 
-export const db = new JerveseDB();
+export const db = new VisualOpenCanvasDB();
 
-const LAST_PROJECT_KEY = 'jervese:last-project-id';
+const LAST_PROJECT_KEY = 'visual-open-canvas:last-project-id';
 
 export async function listProjects(): Promise<StoredProjectRecord[]> {
   return db.projects.orderBy('updatedAt').reverse().toArray();

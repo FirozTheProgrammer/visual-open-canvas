@@ -1,4 +1,4 @@
-# Project Jervese
+# Visual Open Canvas
 
 An open-source, local-first visual web builder designed around a **normalized AST**, **auto-layout first Flexbox/Grid**, **desktop-down responsive inheritance**, and **zero-runtime production exports**.
 
@@ -18,7 +18,7 @@ Built with React 19, TypeScript, Vite, Tailwind CSS, Zustand + Immer + Zundo, De
   - Clean semantic **HTML5 + CSS** (real `@media` queries, CSS custom properties, `:hover`/`:active`, vanilla `motion.js`, zero editor attributes)
   - Readable **React + Tailwind CSS JSX**
   - Ready-to-deploy multi-page **Static Site `.zip`** (Vercel / Netlify / GitHub Pages)
-  - Portable **`.jervese.json`** project file
+  - Portable **`.visual-open-canvas.json`** project file
 - **Isolated Full-Screen Preview** — Runs your real compiled HTML/CSS inside a sandboxed `<iframe srcDoc>` with Desktop/Tablet/Mobile viewport toggles, page switcher, and animation replay.
 - **Local-First Persistence & Templates** — Auto-saves to browser IndexedDB via Dexie.js with a Projects Dashboard featuring **Blank**, **SaaS Landing**, **Developer / Designer Portfolio**, and **Creative Agency** starter templates.
 

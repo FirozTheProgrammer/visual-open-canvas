@@ -91,7 +91,10 @@ export function TopBar() {
     <header className="h-12 shrink-0 border-b border-neutral-800/90 bg-neutral-950 px-3 flex items-center justify-between gap-2 z-30">
       {/* Left: Brand, Projects, Name, Saved Status, Insert, Undo/Redo */}
       <div className="flex items-center gap-1.5 min-w-0">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30">
+        <div
+          title="Visual Open Canvas"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30"
+        >
           <Layers className="h-4 w-4" />
         </div>
 

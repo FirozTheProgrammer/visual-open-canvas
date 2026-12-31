@@ -94,7 +94,7 @@ export function ProjectsModal() {
       }
       await openDoc(result.document);
     } catch {
-      setImportError('Invalid JSON file. Please select a valid Jervese project export.');
+      setImportError('Invalid JSON file. Please select a valid Visual Open Canvas project export.');
     }
   };
 

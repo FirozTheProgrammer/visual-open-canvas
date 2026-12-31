@@ -1,5 +1,5 @@
 /**
- * Project Jervese — Single Source of Truth for All Builder Schemas
+ * Visual Open Canvas — Single Source of Truth for All Builder Schemas
  *
  * Non-negotiable invariants (see ARCHITECTURE.md):
  * 1. Normalized AST flat map (`nodes: Record<string, BuilderNode>`), never nested JSON.

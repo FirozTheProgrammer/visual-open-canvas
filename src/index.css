@@ -114,10 +114,10 @@ dialog::backdrop {
 }
 
 /* Pure CSS Motion Engine keyframes (zero runtime dependency) */
-@keyframes jervese-enter {
+@keyframes voc-enter {
   from {
-    opacity: var(--jv-enter-from-opacity, 0);
-    transform: var(--jv-enter-from-transform, none);
+    opacity: var(--voc-enter-from-opacity, 0);
+    transform: var(--voc-enter-from-transform, none);
   }
   to {
     opacity: 1;
@@ -125,25 +125,25 @@ dialog::backdrop {
   }
 }
 
-.jv-anim-hidden {
-  opacity: var(--jv-enter-from-opacity, 0) !important;
-  transform: var(--jv-enter-from-transform, none) !important;
+.voc-anim-hidden {
+  opacity: var(--voc-enter-from-opacity, 0) !important;
+  transform: var(--voc-enter-from-transform, none) !important;
 }
 
-.jv-anim-playing {
-  animation-name: jervese-enter;
-  animation-duration: var(--jv-enter-duration, 550ms);
-  animation-delay: var(--jv-enter-delay, 0ms);
-  animation-timing-function: var(--jv-enter-easing, cubic-bezier(0.22, 1, 0.36, 1));
+.voc-anim-playing {
+  animation-name: voc-enter;
+  animation-duration: var(--voc-enter-duration, 550ms);
+  animation-delay: var(--voc-enter-delay, 0ms);
+  animation-timing-function: var(--voc-enter-easing, cubic-bezier(0.22, 1, 0.36, 1));
   animation-fill-mode: both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jv-anim-hidden {
+  .voc-anim-hidden {
     opacity: 1 !important;
     transform: none !important;
   }
-  .jv-anim-playing {
+  .voc-anim-playing {
     animation: none !important;
   }
 }

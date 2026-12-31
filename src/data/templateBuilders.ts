@@ -85,7 +85,7 @@ function buildFooterNode(
         type: 'text',
         parentId: id,
         childrenIds: [],
-        props: { content: `© ${new Date().getFullYear()} ${brandText}. Built with Jervese.`, tag: 'p' },
+        props: { content: `© ${new Date().getFullYear()} ${brandText}. Built with Visual Open Canvas.`, tag: 'p' },
         styles: {
           desktop: {
             fontFamily: 'Inter, system-ui, sans-serif',
@@ -165,7 +165,7 @@ export function createBlankProject(name = 'Untitled Project'): ProjectDocument {
     locked: false,
     hidden: false,
   };
-  return makeBaseDoc(name, tokens, root, [], name, 'Created with Project Jervese.');
+  return makeBaseDoc(name, tokens, root, [], name, 'Created with Visual Open Canvas.');
 }
 
 function buildSaasTemplate(): ProjectDocument {
@@ -177,7 +177,7 @@ function buildSaasTemplate(): ProjectDocument {
   const nav = createSectionBlockSubtree('navbar', root.id);
   const feat = createSectionBlockSubtree('feature-grid', root.id);
   const cta = createSectionBlockSubtree('cta-banner', root.id);
-  const footer = buildFooterNode(makeId('footer'), root.id, 'Jervese');
+  const footer = buildFooterNode(makeId('footer'), root.id, 'Visual Open Canvas');
   for (const n of [...nav.nodes, ...feat.nodes, ...cta.nodes, ...footer.nodes]) {
     doc.nodes[n.id] = n;
   }

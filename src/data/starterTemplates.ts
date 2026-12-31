@@ -256,7 +256,7 @@ export function createStarterProject(): ProjectDocument {
       parentId: 'node-hero-badge',
       childrenIds: [],
       props: {
-        content: 'Introducing Jervese 1.0 — Open-Source Visual Web Builder',
+        content: 'Introducing Visual Open Canvas 1.0 — Open-Source Visual Web Builder',
         tag: 'span',
       },
       styles: {
@@ -524,7 +524,7 @@ export function createStarterProject(): ProjectDocument {
       childrenIds: [],
       props: {
         src: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=85',
-        alt: 'Visual canvas preview of Project Jervese web builder',
+        alt: 'Visual canvas preview of Visual Open Canvas web builder',
         loading: 'eager',
       },
       styles: {
@@ -553,14 +553,14 @@ export function createStarterProject(): ProjectDocument {
     slug: '/',
     rootId: 'node-page-root',
     meta: {
-      title: 'Jervese — Visual Web Builder',
+      title: 'Visual Open Canvas — Visual Web Builder',
       description: 'Open-source, auto-layout first visual web builder.',
     },
   };
 
   return {
-    id: 'project-jervese-starter',
-    name: 'Project Jervese',
+    id: 'visual-open-canvas-starter',
+    name: 'Visual Open Canvas',
     version: '0.1.0',
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -950,7 +950,7 @@ function buildNavbarBlock(parentId: string): {
       type: 'text',
       parentId: brandId,
       childrenIds: [],
-      props: { content: 'Jervese', tag: 'span' },
+      props: { content: 'Visual Open Canvas', tag: 'span' },
       styles: {
         desktop: {
           position: 'relative',

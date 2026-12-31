@@ -89,11 +89,11 @@ export function getMotionCssVars(animation: NodeAnimation): CSSProperties {
   }
 
   return {
-    '--jv-enter-from-opacity': fromOpacity,
-    '--jv-enter-from-transform': fromTransform,
-    '--jv-enter-duration': `${Math.max(50, animation.durationMs)}ms`,
-    '--jv-enter-delay': `${Math.max(0, animation.delayMs)}ms`,
-    '--jv-enter-easing': animation.easing || 'cubic-bezier(0.22, 1, 0.36, 1)',
+    '--voc-enter-from-opacity': fromOpacity,
+    '--voc-enter-from-transform': fromTransform,
+    '--voc-enter-duration': `${Math.max(50, animation.durationMs)}ms`,
+    '--voc-enter-delay': `${Math.max(0, animation.delayMs)}ms`,
+    '--voc-enter-easing': animation.easing || 'cubic-bezier(0.22, 1, 0.36, 1)',
   } as CSSProperties;
 }
 

@@ -28,49 +28,49 @@ h1, h2, h3, h4, h5, h6, p, ul, ol, figure { margin: 0; }
 img, svg { display: block; max-width: 100%; }
 button, input, textarea, select { font: inherit; }`;
 
-const MOTION_CSS = `@keyframes jv-enter {
-  from { opacity: var(--jv-enter-from-opacity, 0); transform: var(--jv-enter-from-transform, none); }
+const MOTION_CSS = `@keyframes voc-enter {
+  from { opacity: var(--voc-enter-from-opacity, 0); transform: var(--voc-enter-from-transform, none); }
   to { opacity: 1; transform: none; }
 }
-[data-jv-anim] { opacity: var(--jv-enter-from-opacity, 0); transform: var(--jv-enter-from-transform, none); }
-[data-jv-anim].jv-in {
-  animation: jv-enter var(--jv-enter-duration, 550ms) var(--jv-enter-easing, cubic-bezier(0.22, 1, 0.36, 1)) var(--jv-enter-delay, 0ms) both;
+[data-voc-anim] { opacity: var(--voc-enter-from-opacity, 0); transform: var(--voc-enter-from-transform, none); }
+[data-voc-anim].voc-in {
+  animation: voc-enter var(--voc-enter-duration, 550ms) var(--voc-enter-easing, cubic-bezier(0.22, 1, 0.36, 1)) var(--voc-enter-delay, 0ms) both;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-jv-anim] { opacity: 1 !important; transform: none !important; animation: none !important; }
+  [data-voc-anim] { opacity: 1 !important; transform: none !important; animation: none !important; }
 }`;
 
 export const MOTION_JS = `(function () {
-  var els = document.querySelectorAll('[data-jv-anim]');
+  var els = document.querySelectorAll('[data-voc-anim]');
   if (!els.length) return;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    els.forEach(function (el) { el.classList.add('jv-in'); });
+    els.forEach(function (el) { el.classList.add('voc-in'); });
     return;
   }
   var onLoad = [];
   var inView = [];
   els.forEach(function (el) {
-    if (el.getAttribute('data-jv-anim') === 'onLoad') onLoad.push(el);
+    if (el.getAttribute('data-voc-anim') === 'onLoad') onLoad.push(el);
     else inView.push(el);
   });
   if (onLoad.length) {
     requestAnimationFrame(function () {
-      onLoad.forEach(function (el) { el.classList.add('jv-in'); });
+      onLoad.forEach(function (el) { el.classList.add('voc-in'); });
     });
   }
   if (inView.length) {
     if (!('IntersectionObserver' in window)) {
-      inView.forEach(function (el) { el.classList.add('jv-in'); });
+      inView.forEach(function (el) { el.classList.add('voc-in'); });
       return;
     }
     var observer = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
-        var once = entry.target.getAttribute('data-jv-once') !== 'false';
+        var once = entry.target.getAttribute('data-voc-once') !== 'false';
         if (entry.isIntersecting) {
-          entry.target.classList.add('jv-in');
+          entry.target.classList.add('voc-in');
           if (once) observer.unobserve(entry.target);
         } else if (!once) {
-          entry.target.classList.remove('jv-in');
+          entry.target.classList.remove('voc-in');
         }
       });
     }, { threshold: 0.12 });
@@ -89,8 +89,8 @@ function buildMotionAttr(anim?: NodeAnimation): string {
   const inline = Object.entries(vars)
     .map(([k, v]) => `${k}: ${v}`)
     .join('; ');
-  const onceAttr = anim.trigger === 'inView' && anim.once === false ? ' data-jv-once="false"' : '';
-  return ` data-jv-anim="${anim.trigger}"${onceAttr} style="${escapeHtml(inline)}"`;
+  const onceAttr = anim.trigger === 'inView' && anim.once === false ? ' data-voc-once="false"' : '';
+  return ` data-voc-anim="${anim.trigger}"${onceAttr} style="${escapeHtml(inline)}"`;
 }
 
 function renderNodeHtml(

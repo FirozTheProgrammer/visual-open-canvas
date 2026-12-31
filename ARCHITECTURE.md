@@ -1,4 +1,4 @@
-# Open-Source Visual Web Builder — Architecture & Engineering Rules
+# Visual Open Canvas — Architecture & Engineering Rules
 
 This document defines the non-negotiable architectural invariants for this project. Every AI coding session and human contributor MUST follow these rules before modifying or creating files.
 

@@ -116,7 +116,7 @@ export function useNodeMotion({
   }
 
   return {
-    motionClassName: phase === 'hidden' ? 'jv-anim-hidden' : 'jv-anim-playing',
+    motionClassName: phase === 'hidden' ? 'voc-anim-hidden' : 'voc-anim-playing',
     motionStyle: getMotionCssVars(animation),
   };
 }

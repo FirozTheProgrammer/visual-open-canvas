@@ -313,7 +313,7 @@ export function Artboard({ breakpoint, width, rootId }: ArtboardProps) {
         className="relative bg-neutral-950 transition-shadow"
       >
         {isPreviewMode && previewStateCss && (
-          <style data-jervese-states={breakpoint}>{previewStateCss}</style>
+          <style data-voc-states={breakpoint}>{previewStateCss}</style>
         )}
         <NodeRenderer nodeId={rootId} breakpoint={breakpoint} />
         <SelectionOverlay breakpoint={breakpoint} artboardRef={artboardBodyRef} />

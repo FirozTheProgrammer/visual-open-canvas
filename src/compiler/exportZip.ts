@@ -31,7 +31,7 @@ export async function exportSiteZip(doc: ProjectDocument): Promise<void> {
   }
 
   const blob = await zip.generateAsync({ type: 'blob' });
-  const zipName = `${slugifyName(doc.name, 'jervese-site')}.zip`;
+  const zipName = `${slugifyName(doc.name, 'visual-open-canvas-site')}.zip`;
   triggerDownload(blob, zipName);
 }
 
@@ -41,6 +41,6 @@ export async function exportSiteZip(doc: ProjectDocument): Promise<void> {
 export function downloadProjectJson(doc: ProjectDocument): void {
   const json = JSON.stringify(doc, null, 2);
   const blob = new Blob([json], { type: 'application/json' });
-  const filename = `${slugifyName(doc.name, 'jervese-project')}.jervese.json`;
+  const filename = `${slugifyName(doc.name, 'visual-open-canvas-project')}.visual-open-canvas.json`;
   triggerDownload(blob, filename);
 }
