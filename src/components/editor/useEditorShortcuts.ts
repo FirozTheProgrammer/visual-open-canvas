@@ -19,6 +19,10 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export function useEditorShortcuts(): void {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      const uiState = useEditorUIStore.getState();
+      if (uiState.editingNodeId !== null || uiState.canvasDrag !== null) {
+        return;
+      }
       if (isTypingTarget(event.target)) {
         return;
       }

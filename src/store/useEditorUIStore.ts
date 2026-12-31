@@ -16,9 +16,42 @@ export function clampZoom(zoom: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
 }
 
+export interface CanvasBoxRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface CanvasDropIndicator {
+  orientation: 'horizontal' | 'vertical';
+  /** Unscaled artboard-local X coordinate */
+  x: number;
+  /** Unscaled artboard-local Y coordinate */
+  y: number;
+  /** Unscaled artboard-local line length */
+  length: number;
+}
+
+export interface CanvasDropTarget {
+  targetParentId: string;
+  targetIndex: number;
+  containerRect: CanvasBoxRect;
+  indicator: CanvasDropIndicator | null;
+  isNoOp: boolean;
+}
+
+export interface CanvasDragState {
+  draggedNodeId: string;
+  breakpoint: Breakpoint;
+  dropTarget: CanvasDropTarget | null;
+}
+
 export interface EditorUIState {
   selectedNodeId: string | null;
   hoveredNodeId: string | null;
+  editingNodeId: string | null;
+  canvasDrag: CanvasDragState | null;
   activeBreakpoint: Breakpoint;
   viewMode: CanvasViewMode;
   zoom: number;
@@ -32,6 +65,8 @@ export interface EditorUIState {
 export interface EditorUIActions {
   selectNode: (nodeId: string | null) => void;
   setHoveredNode: (nodeId: string | null) => void;
+  setEditingNodeId: (nodeId: string | null) => void;
+  setCanvasDrag: (drag: CanvasDragState | null) => void;
   setActiveBreakpoint: (breakpoint: Breakpoint) => void;
   setViewMode: (mode: CanvasViewMode) => void;
   setZoom: (zoom: number) => void;
@@ -49,6 +84,8 @@ export type EditorUIStore = EditorUIState & EditorUIActions;
 export const useEditorUIStore = create<EditorUIStore>()((set) => ({
   selectedNodeId: 'node-hero-section',
   hoveredNodeId: null,
+  editingNodeId: null,
+  canvasDrag: null,
   activeBreakpoint: 'desktop',
   viewMode: 'all',
   zoom: 0.45,
@@ -58,11 +95,24 @@ export const useEditorUIStore = create<EditorUIStore>()((set) => ({
   isExportModalOpen: false,
   fitTrigger: 0,
 
-  selectNode: (nodeId) => set({ selectedNodeId: nodeId }),
+  selectNode: (nodeId) =>
+    set((state) => ({
+      selectedNodeId: nodeId,
+      editingNodeId: state.editingNodeId === nodeId ? state.editingNodeId : null,
+    })),
 
   setHoveredNode: (nodeId) => set({ hoveredNodeId: nodeId }),
 
-  setActiveBreakpoint: (breakpoint) => set({ activeBreakpoint: breakpoint }),
+  setEditingNodeId: (nodeId) => set({ editingNodeId: nodeId }),
+
+  setCanvasDrag: (canvasDrag) => set({ canvasDrag }),
+
+  setActiveBreakpoint: (breakpoint) =>
+    set((state) => ({
+      activeBreakpoint: breakpoint,
+      editingNodeId:
+        state.activeBreakpoint === breakpoint ? state.editingNodeId : null,
+    })),
 
   setViewMode: (viewMode) => set({ viewMode }),
 
@@ -86,7 +136,9 @@ export const useEditorUIStore = create<EditorUIStore>()((set) => ({
   setPreviewMode: (enabled) =>
     set({
       isPreviewMode: enabled,
-      ...(enabled ? { hoveredNodeId: null } : {}),
+      ...(enabled
+        ? { hoveredNodeId: null, editingNodeId: null, canvasDrag: null }
+        : {}),
     }),
 
   setExportModalOpen: (open) => set({ isExportModalOpen: open }),

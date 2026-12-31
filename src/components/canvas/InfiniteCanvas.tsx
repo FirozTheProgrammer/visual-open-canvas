@@ -114,7 +114,13 @@ export function InfiniteCanvas() {
   // Spacebar hold listener for Space + Left-Drag panning
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === 'Space' && !isEditableElement(event.target)) {
+      const ui = useEditorUIStore.getState();
+      if (
+        event.code === 'Space' &&
+        !isEditableElement(event.target) &&
+        ui.editingNodeId === null &&
+        ui.canvasDrag === null
+      ) {
         event.preventDefault();
         setIsSpaceHeld(true);
       }
@@ -249,7 +255,10 @@ export function InfiniteCanvas() {
 
     // Clear selection when clicking empty canvas or stage gap outside any artboard node
     const target = event.target as HTMLElement;
-    if (!target.closest('[data-node-id]')) {
+    if (
+      !target.closest('[data-node-id]') &&
+      !target.closest('[data-editor-control]')
+    ) {
       selectNode(null);
     }
   };

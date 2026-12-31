@@ -1,11 +1,33 @@
-import { useRef, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { Monitor, Smartphone, Tablet } from 'lucide-react';
 import type { Breakpoint } from '../../types/builder';
 import { useBuilderStore } from '../../store/useBuilderStore';
-import { useEditorUIStore } from '../../store/useEditorUIStore';
+import {
+  useEditorUIStore,
+  type CanvasDropTarget,
+} from '../../store/useEditorUIStore';
+import { computeCanvasDropTarget } from '../../utils/canvasDropTarget';
 import { buildTokenCssVars } from '../../utils/tokenResolver';
 import { NodeRenderer } from './NodeRenderer';
 import { SelectionOverlay } from './SelectionOverlay';
+
+const DRAG_THRESHOLD_PX = 5;
+
+interface DragSession {
+  nodeId: string;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  isDragging: boolean;
+  lastDropTarget: CanvasDropTarget | null;
+  cleanupListeners: () => void;
+}
 
 export interface ArtboardProps {
   breakpoint: Breakpoint;
@@ -24,12 +46,190 @@ const BREAKPOINT_META: Record<
 
 export function Artboard({ breakpoint, width, rootId }: ArtboardProps) {
   const artboardBodyRef = useRef<HTMLDivElement | null>(null);
+  const dragSessionRef = useRef<DragSession | null>(null);
   const tokens = useBuilderStore((s) => s.tokens);
   const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
   const zoom = useEditorUIStore((s) => s.zoom);
   const isPreviewMode = useEditorUIStore((s) => s.isPreviewMode);
   const setActiveBreakpoint = useEditorUIStore((s) => s.setActiveBreakpoint);
   const selectNode = useEditorUIStore((s) => s.selectNode);
+
+  const finishDrag = useCallback((commit: boolean) => {
+    const session = dragSessionRef.current;
+    if (!session) return;
+    dragSessionRef.current = null;
+
+    session.cleanupListeners();
+
+    const artboardEl = artboardBodyRef.current;
+    if (artboardEl && artboardEl.hasPointerCapture(session.pointerId)) {
+      try {
+        artboardEl.releasePointerCapture(session.pointerId);
+      } catch {
+        // Ignore if capture was already released
+      }
+    }
+
+    if (session.isDragging) {
+      document.body.style.cursor = '';
+      useEditorUIStore.getState().setCanvasDrag(null);
+
+      // Suppress the trailing click event after a drag so selection never resets
+      const suppressClick = (clickEvent: MouseEvent) => {
+        clickEvent.stopPropagation();
+        clickEvent.preventDefault();
+      };
+      window.addEventListener('click', suppressClick, true);
+      window.setTimeout(() => {
+        window.removeEventListener('click', suppressClick, true);
+      }, 0);
+
+      if (
+        commit &&
+        session.lastDropTarget &&
+        !session.lastDropTarget.isNoOp
+      ) {
+        useBuilderStore
+          .getState()
+          .moveNode(
+            session.nodeId,
+            session.lastDropTarget.targetParentId,
+            session.lastDropTarget.targetIndex,
+          );
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      finishDrag(false);
+    };
+  }, [finishDrag]);
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || isPreviewMode) return;
+    if (dragSessionRef.current) return;
+
+    const ui = useEditorUIStore.getState();
+    if (ui.editingNodeId !== null) return;
+
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest('[data-resize-handle], [data-editor-control]')) return;
+
+    const artboardEl = artboardBodyRef.current;
+    if (!artboardEl) return;
+
+    const nodeEl = target.closest<HTMLElement>('[data-node-id]');
+    if (!nodeEl || !artboardEl.contains(nodeEl)) return;
+    if (nodeEl.getAttribute('data-artboard-bp') !== breakpoint) return;
+
+    const nodeId = nodeEl.getAttribute('data-node-id');
+    if (!nodeId || nodeId !== ui.selectedNodeId) return;
+
+    const nodes = useBuilderStore.getState().nodes;
+    const node = nodes[nodeId];
+    if (!node || node.parentId === null || node.locked) return;
+
+    const parent = nodes[node.parentId];
+    if (!parent || parent.locked) return;
+
+    const pointerId = event.pointerId;
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
+
+    const onWindowPointerMove = (moveEvent: PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (!session || moveEvent.pointerId !== session.pointerId) return;
+
+      if (!session.isDragging) {
+        const dist = Math.hypot(
+          moveEvent.clientX - session.startClientX,
+          moveEvent.clientY - session.startClientY,
+        );
+        if (dist < DRAG_THRESHOLD_PX) return;
+
+        session.isDragging = true;
+        try {
+          artboardEl.setPointerCapture(session.pointerId);
+        } catch {
+          // Pointer may no longer be capturable in synthetic events
+        }
+        const latestUI = useEditorUIStore.getState();
+        latestUI.setActiveBreakpoint(breakpoint);
+        latestUI.setHoveredNode(null);
+        document.body.style.cursor = 'grabbing';
+      }
+
+      const dropTarget = computeCanvasDropTarget({
+        artboardEl,
+        breakpoint,
+        draggedNodeId: session.nodeId,
+        clientX: moveEvent.clientX,
+        clientY: moveEvent.clientY,
+        nodes: useBuilderStore.getState().nodes,
+      });
+
+      session.lastDropTarget = dropTarget;
+      useEditorUIStore.getState().setCanvasDrag({
+        draggedNodeId: session.nodeId,
+        breakpoint,
+        dropTarget,
+      });
+    };
+
+    const onWindowPointerUp = (upEvent: PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (!session || upEvent.pointerId !== session.pointerId) return;
+      finishDrag(true);
+    };
+
+    const onWindowPointerCancel = (cancelEvent: PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (!session || cancelEvent.pointerId !== session.pointerId) return;
+      finishDrag(false);
+    };
+
+    const onWindowKeyDown = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key === 'Escape') {
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        finishDrag(false);
+      }
+    };
+
+    const cleanupListeners = () => {
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerCancel);
+      window.removeEventListener('keydown', onWindowKeyDown);
+    };
+
+    dragSessionRef.current = {
+      nodeId,
+      pointerId,
+      startClientX,
+      startClientY,
+      isDragging: false,
+      lastDropTarget: null,
+      cleanupListeners,
+    };
+
+    window.addEventListener('pointermove', onWindowPointerMove);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerCancel);
+    window.addEventListener('keydown', onWindowKeyDown);
+  };
+
+  const handleLostPointerCapture = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    const session = dragSessionRef.current;
+    if (!session || event.pointerId !== session.pointerId) return;
+    if (session.isDragging) {
+      finishDrag(false);
+    }
+  };
 
   const isActive = activeBreakpoint === breakpoint;
   const { label, Icon } = BREAKPOINT_META[breakpoint];
@@ -90,6 +290,8 @@ export function Artboard({ breakpoint, width, rootId }: ArtboardProps) {
       <div
         ref={artboardBodyRef}
         data-artboard-bp={breakpoint}
+        onPointerDown={handlePointerDown}
+        onLostPointerCapture={handleLostPointerCapture}
         style={{
           ...artboardStyle,
           boxShadow: isActive

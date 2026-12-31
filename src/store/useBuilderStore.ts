@@ -478,6 +478,9 @@ export const useBuilderStore = create<BuilderStore>()(
         if (ui.hoveredNodeId && deletedSet.has(ui.hoveredNodeId)) {
           ui.setHoveredNode(null);
         }
+        if (ui.editingNodeId && deletedSet.has(ui.editingNodeId)) {
+          ui.setEditingNodeId(null);
+        }
       },
 
       duplicateNode: (nodeId) => {
@@ -694,6 +697,12 @@ export const useBuilderStore = create<BuilderStore>()(
           draftNode.locked = !draftNode.locked;
           draft.updatedAt = new Date().toISOString();
         });
+        if (
+          get().nodes[nodeId]?.locked &&
+          useEditorUIStore.getState().editingNodeId === nodeId
+        ) {
+          useEditorUIStore.getState().setEditingNodeId(null);
+        }
       },
 
       loadDocument: (document) => {
@@ -711,8 +720,11 @@ export const useBuilderStore = create<BuilderStore>()(
         });
 
         const activePage = document.pages[document.activePageId];
-        useEditorUIStore.getState().selectNode(activePage?.rootId ?? null);
-        useEditorUIStore.getState().setHoveredNode(null);
+        const ui = useEditorUIStore.getState();
+        ui.selectNode(activePage?.rootId ?? null);
+        ui.setHoveredNode(null);
+        ui.setEditingNodeId(null);
+        ui.setCanvasDrag(null);
       },
 
       exportDocument: () => {
