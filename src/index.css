@@ -58,3 +58,57 @@ dialog::backdrop {
   background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
   background-size: 20px 20px;
 }
+
+/* Inspector collapsible accordion sections (Modern Web Guidance) */
+.inspector-accordion > summary {
+  list-style: none;
+}
+
+.inspector-accordion > summary::-webkit-details-marker {
+  display: none;
+}
+
+.inspector-accordion > summary .accordion-chevron {
+  transition: transform 0.16s ease;
+}
+
+.inspector-accordion[open] > summary .accordion-chevron {
+  transform: rotate(90deg);
+}
+
+.inspector-accordion::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.inspector-accordion:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .inspector-accordion::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.18s;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inspector-accordion > summary .accordion-chevron {
+    transition: none;
+  }
+}
+
+/* Checkerboard background for alpha-transparent color swatches */
+.checkerboard-bg {
+  background-image:
+    linear-gradient(45deg, #27272a 25%, transparent 25%),
+    linear-gradient(-45deg, #27272a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #27272a 75%),
+    linear-gradient(-45deg, transparent 75%, #27272a 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+  background-color: #18181b;
+}

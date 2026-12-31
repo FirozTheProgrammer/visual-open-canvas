@@ -1,4 +1,5 @@
 import { useEditorUIStore } from '../../store/useEditorUIStore';
+import { useGoogleFontsSync } from '../../utils/googleFonts';
 import { InfiniteCanvas } from '../canvas/InfiniteCanvas';
 import { ExportModal } from './ExportModal';
 import { LeftPanel } from './LeftPanel';
@@ -8,6 +9,7 @@ import { useEditorShortcuts } from './useEditorShortcuts';
 
 export function EditorLayout() {
   useEditorShortcuts();
+  useGoogleFontsSync();
   const isPreviewMode = useEditorUIStore((s) => s.isPreviewMode);
 
   return (

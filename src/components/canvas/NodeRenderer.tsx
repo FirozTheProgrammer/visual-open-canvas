@@ -39,6 +39,34 @@ import {
   resolveStyles,
   type ParentLayoutContext,
 } from '../../utils/resolveStyles';
+import { renderSanitizedHtml } from '../../utils/sanitizeHtml';
+
+function SanitizedEmbed({
+  html,
+  interactive,
+}: {
+  html: string;
+  interactive: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    renderSanitizedHtml(el, html);
+  }, [html]);
+
+  return (
+    <div
+      ref={ref}
+      style={{
+        width: '100%',
+        height: '100%',
+        pointerEvents: interactive ? 'auto' : 'none',
+      }}
+    />
+  );
+}
 
 const ICON_REGISTRY: Record<string, LucideIcon> = {
   ArrowRight,
@@ -473,6 +501,7 @@ export function NodeRenderer({
     }
 
     case 'embed': {
+      const hasHtml = Boolean(node.props.html && node.props.html.trim().length > 0);
       return (
         <div
           {...dataAttrs}
@@ -481,7 +510,12 @@ export function NodeRenderer({
           onMouseOver={handleMouseOver}
           onMouseOut={handleMouseOut}
         >
-          {node.props.url ? (
+          {hasHtml ? (
+            <SanitizedEmbed
+              html={node.props.html ?? ''}
+              interactive={isPreviewMode}
+            />
+          ) : node.props.url ? (
             <iframe
               src={node.props.url}
               title={node.props.title ?? 'Embedded Content'}

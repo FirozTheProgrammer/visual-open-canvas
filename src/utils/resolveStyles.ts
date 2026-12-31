@@ -235,7 +235,11 @@ export function resolveStyles(
   if (styles.gap !== undefined) css.gap = `${styles.gap}px`;
   if (styles.rowGap !== undefined) css.rowGap = `${styles.rowGap}px`;
   if (styles.columnGap !== undefined) css.columnGap = `${styles.columnGap}px`;
-  if (styles.gridTemplateColumns) css.gridTemplateColumns = styles.gridTemplateColumns;
+  if (styles.gridTemplateColumns) {
+    css.gridTemplateColumns = styles.gridTemplateColumns;
+  } else if (styles.gridColumns !== undefined && styles.gridColumns > 0) {
+    css.gridTemplateColumns = `repeat(${styles.gridColumns}, minmax(0, 1fr))`;
+  }
   if (styles.gridTemplateRows) css.gridTemplateRows = styles.gridTemplateRows;
   if (styles.gridAutoFlow) css.gridAutoFlow = styles.gridAutoFlow;
   if (styles.gridColumn) css.gridColumn = styles.gridColumn;

@@ -5,16 +5,22 @@ import {
   EyeOff,
   Lock,
   Monitor,
+  RotateCcw,
   SlidersHorizontal,
   Smartphone,
   Tablet,
   Trash2,
   Unlock,
 } from 'lucide-react';
-import type { Breakpoint, SizeValue } from '../../types/builder';
+import type { Breakpoint, StyleProps } from '../../types/builder';
 import { useBuilderStore } from '../../store/useBuilderStore';
 import { useEditorUIStore } from '../../store/useEditorUIStore';
-import { resolveBreakpointStyles } from '../../utils/resolveStyles';
+import { AppearanceSection } from '../inspector/AppearanceSection';
+import { LayoutSection } from '../inspector/LayoutSection';
+import { PropsSection } from '../inspector/PropsSection';
+import { SizeSection } from '../inspector/SizeSection';
+import { SpacingSection } from '../inspector/SpacingSection';
+import { TypographySection } from '../inspector/TypographySection';
 
 const BP_LABELS: Record<
   Breakpoint,
@@ -25,19 +31,13 @@ const BP_LABELS: Record<
   mobile: { label: 'Mobile', Icon: Smartphone },
 };
 
-function formatSizeBadge(size: SizeValue | undefined): string {
-  if (!size) return 'auto';
-  switch (size.mode) {
-    case 'fixed':
-      return `${size.value}${size.unit ?? 'px'} (fixed)`;
-    case 'fill':
-      return 'Fill (100%)';
-    case 'hug':
-      return 'Hug (fit)';
-    case 'relative':
-      return `${size.value}${size.unit} (rel)`;
-  }
-}
+const TYPOGRAPHY_NODE_TYPES = new Set([
+  'text',
+  'button',
+  'link',
+  'frame',
+  'stack',
+]);
 
 export function RightPanel() {
   const nodes = useBuilderStore((s) => s.nodes);
@@ -49,6 +49,7 @@ export function RightPanel() {
   const deleteNode = useBuilderStore((s) => s.deleteNode);
   const toggleLock = useBuilderStore((s) => s.toggleLock);
   const toggleVisibility = useBuilderStore((s) => s.toggleVisibility);
+  const resetNodeStyleProp = useBuilderStore((s) => s.resetNodeStyleProp);
 
   const selectedNodeId = useEditorUIStore((s) => s.selectedNodeId);
   const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
@@ -109,30 +110,14 @@ export function RightPanel() {
   }
 
   const isRoot = selectedNode.parentId === null;
-  const parentNode = selectedNode.parentId
-    ? nodes[selectedNode.parentId]
-    : undefined;
-  const resolvedStyles = resolveBreakpointStyles(
-    selectedNode,
-    activeBreakpoint,
-  );
-  const overrideCount =
+  const overrideKeys =
     activeBreakpoint === 'desktop'
-      ? Object.keys(selectedNode.styles.desktop).length
-      : Object.keys(selectedNode.styles[activeBreakpoint] ?? {}).length;
-
-  const semanticTag =
-    'tag' in selectedNode.props && selectedNode.props.tag
-      ? `<${selectedNode.props.tag}>`
-      : selectedNode.type === 'image'
-        ? '<img>'
-        : selectedNode.type === 'button'
-          ? '<button>'
-          : selectedNode.type === 'link'
-            ? '<a>'
-            : selectedNode.type === 'icon'
-              ? '<svg>'
-              : '<div>';
+      ? []
+      : (Object.keys(
+          selectedNode.styles[activeBreakpoint] ?? {},
+        ) as (keyof StyleProps)[]);
+  const overrideCount = overrideKeys.length;
+  const showTypography = TYPOGRAPHY_NODE_TYPES.has(selectedNode.type);
 
   const commitRename = () => {
     const trimmed = nameInput.trim();
@@ -148,8 +133,8 @@ export function RightPanel() {
       aria-label="Inspector panel"
       className="w-[280px] shrink-0 border-l border-neutral-800/90 bg-neutral-950 flex flex-col h-full z-20"
     >
-      {/* Header: Active Breakpoint & Type Badge */}
-      <div className="border-b border-neutral-800/90 p-3 space-y-2.5">
+      {/* Header: Active Breakpoint, Editable Name & Quick Actions */}
+      <div className="border-b border-neutral-800/90 p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center rounded-md bg-neutral-800/90 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-neutral-300">
             {selectedNode.type}
@@ -163,50 +148,41 @@ export function RightPanel() {
           </span>
         </div>
 
-        {/* Editable Node Name */}
-        <div className="space-y-1">
-          <label
-            htmlFor="inspector-node-name"
-            className="block text-[10px] font-medium uppercase tracking-wider text-neutral-500"
-          >
-            Layer Name
-          </label>
-          <input
-            id="inspector-node-name"
-            type="text"
-            value={nameInput}
-            onChange={(e) => setNameInput(e.target.value)}
-            onBlur={commitRename}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.currentTarget.blur();
-              }
-              if (e.key === 'Escape') {
-                setNameInput(selectedNode.name);
-                e.currentTarget.blur();
-              }
-            }}
-            className="h-8 w-full rounded-lg border border-neutral-800 bg-neutral-900 px-2.5 text-xs font-medium text-neutral-100 outline-none focus:border-indigo-500 transition-colors"
-          />
-        </div>
+        <input
+          id="inspector-node-name"
+          aria-label="Layer name"
+          type="text"
+          value={nameInput}
+          onChange={(e) => setNameInput(e.target.value)}
+          onBlur={commitRename}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.currentTarget.blur();
+            }
+            if (e.key === 'Escape') {
+              setNameInput(selectedNode.name);
+              e.currentTarget.blur();
+            }
+          }}
+          className="h-7 w-full rounded-md border border-neutral-800 bg-neutral-900 px-2 text-xs font-medium text-neutral-100 outline-none focus:border-indigo-500 transition-colors"
+        />
 
-        {/* Quick Node Actions */}
-        <div className="flex items-center justify-between pt-0.5">
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => toggleVisibility(selectedNode.id)}
               title={selectedNode.hidden ? 'Show node' : 'Hide node'}
-              className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors cursor-pointer ${
+              className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-[10px] font-medium transition-colors cursor-pointer ${
                 selectedNode.hidden
                   ? 'bg-amber-500/15 text-amber-300'
                   : 'bg-neutral-900 text-neutral-300 hover:bg-neutral-800'
               }`}
             >
               {selectedNode.hidden ? (
-                <EyeOff className="h-3.5 w-3.5" />
+                <EyeOff className="h-3 w-3" />
               ) : (
-                <Eye className="h-3.5 w-3.5" />
+                <Eye className="h-3 w-3" />
               )}
               <span>{selectedNode.hidden ? 'Hidden' : 'Visible'}</span>
             </button>
@@ -215,16 +191,16 @@ export function RightPanel() {
               type="button"
               onClick={() => toggleLock(selectedNode.id)}
               title={selectedNode.locked ? 'Unlock node' : 'Lock node'}
-              className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors cursor-pointer ${
+              className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-[10px] font-medium transition-colors cursor-pointer ${
                 selectedNode.locked
                   ? 'bg-amber-500/15 text-amber-300'
                   : 'bg-neutral-900 text-neutral-300 hover:bg-neutral-800'
               }`}
             >
               {selectedNode.locked ? (
-                <Lock className="h-3.5 w-3.5" />
+                <Lock className="h-3 w-3" />
               ) : (
-                <Unlock className="h-3.5 w-3.5" />
+                <Unlock className="h-3 w-3" />
               )}
               <span>{selectedNode.locked ? 'Locked' : 'Unlocked'}</span>
             </button>
@@ -237,9 +213,9 @@ export function RightPanel() {
               onClick={() => duplicateNode(selectedNode.id)}
               title="Duplicate (⌘D)"
               aria-label="Duplicate node"
-              className="flex h-7 w-7 items-center justify-center rounded-md bg-neutral-900 text-neutral-300 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+              className="flex h-6 w-6 items-center justify-center rounded-md bg-neutral-900 text-neutral-300 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
             >
-              <Copy className="h-3.5 w-3.5" />
+              <Copy className="h-3 w-3" />
             </button>
             <button
               type="button"
@@ -247,121 +223,65 @@ export function RightPanel() {
               onClick={() => deleteNode(selectedNode.id)}
               title="Delete (⌫)"
               aria-label="Delete node"
-              className="flex h-7 w-7 items-center justify-center rounded-md bg-neutral-900 text-red-400 hover:bg-red-500/15 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+              className="flex h-6 w-6 items-center justify-center rounded-md bg-neutral-900 text-red-400 hover:bg-red-500/15 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3 w-3" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Scrollable Quick Info Body */}
-      <div className="editor-scroll flex-1 overflow-y-auto p-3 space-y-4">
-        {/* Breakpoint Cascade Status */}
-        <section className="rounded-xl border border-neutral-800/90 bg-neutral-900/50 p-3 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-neutral-200">
-              Responsive Cascade
-            </span>
-            <span className="rounded bg-neutral-800 px-1.5 py-0.5 font-mono text-[10px] text-neutral-300">
-              {activeBreakpoint === 'desktop'
-                ? 'Base Layer'
-                : `${overrideCount} override${overrideCount === 1 ? '' : 's'}`}
-            </span>
+      {/* Responsive Override Bar */}
+      {activeBreakpoint !== 'desktop' && (
+        <div className="flex items-center justify-between border-b border-neutral-800/80 bg-blue-500/5 px-3 py-1.5 text-[10px]">
+          <span className="inline-flex items-center gap-1.5 text-neutral-300">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                overrideCount > 0 ? 'bg-blue-500' : 'bg-neutral-600'
+              }`}
+            />
+            {overrideCount > 0
+              ? `${overrideCount} ${bpInfo.label} override${overrideCount === 1 ? '' : 's'}`
+              : `Inheriting from ${activeBreakpoint === 'mobile' ? 'Tablet / Desktop' : 'Desktop'}`}
+          </span>
+          {overrideCount > 0 && !selectedNode.locked && (
+            <button
+              type="button"
+              onClick={() =>
+                resetNodeStyleProp(
+                  selectedNode.id,
+                  overrideKeys,
+                  activeBreakpoint,
+                )
+              }
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-blue-400 hover:bg-blue-500/15 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="h-2.5 w-2.5" />
+              <span>Reset All</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Scrollable Inspector Sections */}
+      <div className="editor-scroll flex-1 overflow-y-auto">
+        {selectedNode.locked && (
+          <div className="mx-3 mt-2.5 flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[10px] text-amber-200">
+            <Lock className="h-3 w-3 shrink-0" />
+            <span>Layer is locked. Unlock to edit properties.</span>
           </div>
-          <p className="text-[11px] leading-relaxed text-neutral-400">
-            {activeBreakpoint === 'desktop'
-              ? 'Desktop (1440px) defines base styles inherited by Tablet and Mobile.'
-              : overrideCount > 0
-                ? `Customizes ${overrideCount} style propert${overrideCount === 1 ? 'y' : 'ies'} on ${bpInfo.label}; remaining styles inherit down.`
-                : `Inheriting 100% of styles from Desktop${activeBreakpoint === 'mobile' ? ' & Tablet' : ''}.`}
-          </p>
-        </section>
+        )}
 
-        {/* Quick Node Metadata */}
-        <section className="space-y-2">
-          <h3 className="px-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-            Quick Info
-          </h3>
-          <dl className="divide-y divide-neutral-800/80 rounded-xl border border-neutral-800/90 bg-neutral-900/40 text-xs">
-            <div className="flex items-center justify-between px-3 py-2">
-              <dt className="text-neutral-500">Node ID</dt>
-              <dd className="max-w-[150px] truncate font-mono text-[11px] text-neutral-300">
-                {selectedNode.id}
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between px-3 py-2">
-              <dt className="text-neutral-500">Element Tag</dt>
-              <dd className="font-mono text-[11px] text-indigo-300">
-                {semanticTag}
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between px-3 py-2">
-              <dt className="text-neutral-500">Parent</dt>
-              <dd>
-                {parentNode ? (
-                  <button
-                    type="button"
-                    onClick={() => selectNode(parentNode.id)}
-                    className="max-w-[140px] truncate text-[11px] font-medium text-indigo-300 hover:underline cursor-pointer"
-                  >
-                    {parentNode.name}
-                  </button>
-                ) : (
-                  <span className="text-[11px] text-neutral-500">
-                    Document Root
-                  </span>
-                )}
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between px-3 py-2">
-              <dt className="text-neutral-500">Children</dt>
-              <dd className="font-mono text-[11px] text-neutral-300">
-                {selectedNode.childrenIds.length}
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between px-3 py-2">
-              <dt className="text-neutral-500">Layout</dt>
-              <dd className="font-mono text-[11px] text-neutral-300">
-                {resolvedStyles.display ?? 'block'}
-                {resolvedStyles.display === 'flex' ||
-                resolvedStyles.display === 'inline-flex'
-                  ? ` (${resolvedStyles.flexDirection ?? 'row'})`
-                  : ''}
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between px-3 py-2">
-              <dt className="text-neutral-500">Width</dt>
-              <dd className="font-mono text-[11px] text-neutral-300">
-                {formatSizeBadge(resolvedStyles.width)}
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between px-3 py-2">
-              <dt className="text-neutral-500">Height</dt>
-              <dd className="font-mono text-[11px] text-neutral-300">
-                {formatSizeBadge(resolvedStyles.height)}
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        {/* Phase 4 Inspector Roadmap Card */}
-        <section className="rounded-xl border border-dashed border-neutral-800 bg-neutral-900/30 p-3 space-y-1.5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-neutral-300">
-            <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-400" />
-            <span>Style Controls (Phase 4)</span>
-          </div>
-          <p className="text-[11px] leading-relaxed text-neutral-500">
-            Full interactive Layout, Sizing, Spacing, Typography, Fill, Border,
-            and Effects controls will mount here in Phase 4.
-          </p>
-        </section>
+        <div
+          className={selectedNode.locked ? 'pointer-events-none opacity-55' : ''}
+        >
+          <LayoutSection key={`layout-${selectedNode.id}-${activeBreakpoint}`} node={selectedNode} />
+          <SizeSection node={selectedNode} />
+          <SpacingSection key={`spacing-${selectedNode.id}-${activeBreakpoint}`} node={selectedNode} />
+          {showTypography && <TypographySection node={selectedNode} />}
+          <AppearanceSection key={`appearance-${selectedNode.id}-${activeBreakpoint}`} node={selectedNode} />
+          <PropsSection node={selectedNode} />
+        </div>
       </div>
     </aside>
   );

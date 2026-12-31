@@ -174,6 +174,7 @@ export interface StyleProps {
   gap?: number;
   rowGap?: number;
   columnGap?: number;
+  gridColumns?: number;
   gridTemplateColumns?: string;
   gridTemplateRows?: string;
   gridAutoFlow?: 'row' | 'column' | 'dense' | 'row dense' | 'column dense';
@@ -248,7 +249,16 @@ export interface FrameNodeProps {
 }
 
 export interface StackNodeProps {
-  tag?: 'div' | 'section' | 'header' | 'footer' | 'main' | 'nav' | 'ul' | 'li';
+  tag?:
+    | 'div'
+    | 'section'
+    | 'header'
+    | 'footer'
+    | 'main'
+    | 'article'
+    | 'nav'
+    | 'ul'
+    | 'li';
 }
 
 export interface TextNodeProps {

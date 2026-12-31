@@ -15,6 +15,7 @@ import {
   type ProjectDocument,
   type ResponsiveStyles,
   type StyleProps,
+  type TextStyleToken,
 } from '../types/builder';
 import { createStarterProject } from '../data/starterTemplates';
 import {
@@ -186,6 +187,69 @@ function applyStylePatch(
   }
 }
 
+function detachColorTokenFromStyle(
+  style: Draft<StyleProps>,
+  tokenRef: string,
+  fallbackValue: string,
+): void {
+  if (style.color === tokenRef) {
+    style.color = fallbackValue;
+  }
+  if (style.background) {
+    if (style.background.type === 'solid' && style.background.color === tokenRef) {
+      style.background.color = fallbackValue;
+    } else if (
+      style.background.type === 'linear-gradient' ||
+      style.background.type === 'radial-gradient'
+    ) {
+      for (const stop of style.background.stops) {
+        if (stop.color === tokenRef) {
+          stop.color = fallbackValue;
+        }
+      }
+    }
+  }
+  const borderKeys = [
+    'border',
+    'borderTop',
+    'borderRight',
+    'borderBottom',
+    'borderLeft',
+  ] as const;
+  for (const key of borderKeys) {
+    const border = style[key];
+    if (border && border.color === tokenRef) {
+      border.color = fallbackValue;
+    }
+  }
+  if (style.effects?.shadows) {
+    for (const shadow of style.effects.shadows) {
+      if (shadow.color === tokenRef) {
+        shadow.color = fallbackValue;
+      }
+    }
+  }
+}
+
+function detachTextTokenFromStyle(
+  style: Draft<StyleProps>,
+  tokenRef: string,
+  token: TextStyleToken,
+): void {
+  if (style.textStyle !== tokenRef) return;
+  if (style.fontFamily === undefined) style.fontFamily = token.fontFamily;
+  if (style.fontSize === undefined) style.fontSize = token.fontSize;
+  if (style.fontWeight === undefined) style.fontWeight = token.fontWeight;
+  if (style.lineHeight === undefined) style.lineHeight = token.lineHeight;
+  if (style.letterSpacing === undefined && token.letterSpacing !== undefined) {
+    style.letterSpacing = token.letterSpacing;
+  }
+  if (style.textTransform === undefined && token.textTransform !== undefined) {
+    style.textTransform = token.textTransform;
+  }
+  delete style.textStyle;
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                 Store Types                                */
 /* -------------------------------------------------------------------------- */
@@ -238,6 +302,11 @@ export interface BuilderActions {
     stylePatch: Partial<StyleProps>,
     breakpoint?: Breakpoint,
   ) => void;
+  resetNodeStyleProp: (
+    nodeId: string,
+    propKeys: keyof StyleProps | (keyof StyleProps)[],
+    breakpoint?: Breakpoint,
+  ) => void;
   updateNodeProps: <T extends NodeType = NodeType>(
     nodeId: string,
     propsPatch: Partial<NodePropsMap[T]>,
@@ -247,6 +316,13 @@ export interface BuilderActions {
     patch: Partial<Omit<ColorToken, 'id'>>,
   ) => void;
   addColorToken: (token: ColorToken) => boolean;
+  deleteColorToken: (tokenId: string) => void;
+  addTextStyleToken: (token: TextStyleToken) => boolean;
+  updateTextStyleToken: (
+    tokenId: string,
+    patch: Partial<Omit<TextStyleToken, 'id'>>,
+  ) => void;
+  deleteTextStyleToken: (tokenId: string) => void;
   toggleVisibility: (nodeId: string) => void;
   toggleLock: (nodeId: string) => void;
   loadDocument: (document: ProjectDocument) => void;
@@ -616,6 +692,52 @@ export const useBuilderStore = create<BuilderStore>()(
         });
       },
 
+      resetNodeStyleProp: (nodeId, propKeys, breakpoint) => {
+        const targetBreakpoint =
+          breakpoint ?? useEditorUIStore.getState().activeBreakpoint;
+        const targetNode = get().nodes[nodeId];
+        if (!targetNode || targetNode.locked) {
+          return;
+        }
+
+        const keys = Array.isArray(propKeys) ? propKeys : [propKeys];
+        if (keys.length === 0) return;
+
+        const currentLayer =
+          targetBreakpoint === 'desktop'
+            ? targetNode.styles.desktop
+            : targetNode.styles[targetBreakpoint];
+        if (!currentLayer) return;
+
+        const hasAny = keys.some((key) => key in currentLayer);
+        if (!hasAny) return;
+
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode || draftNode.locked) return;
+
+          const layer =
+            targetBreakpoint === 'desktop'
+              ? draftNode.styles.desktop
+              : draftNode.styles[targetBreakpoint];
+          if (!layer) return;
+
+          const layerRecord = layer as Record<string, unknown>;
+          for (const key of keys) {
+            delete layerRecord[key];
+          }
+
+          if (
+            targetBreakpoint !== 'desktop' &&
+            Object.keys(layer).length === 0
+          ) {
+            delete draftNode.styles[targetBreakpoint];
+          }
+
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
       updateNodeProps: (nodeId, propsPatch) => {
         const targetNode = get().nodes[nodeId];
         if (!targetNode || targetNode.locked) {
@@ -677,6 +799,105 @@ export const useBuilderStore = create<BuilderStore>()(
           draft.updatedAt = new Date().toISOString();
         });
         return true;
+      },
+
+      deleteColorToken: (tokenId) => {
+        const existing = get().tokens.colors[tokenId];
+        if (!existing) return;
+
+        const tokenRef = `token:color:${tokenId}`;
+        const fallbackValue = existing.value;
+
+        set((draft) => {
+          for (const node of Object.values(draft.nodes)) {
+            detachColorTokenFromStyle(node.styles.desktop, tokenRef, fallbackValue);
+            if (node.styles.tablet) {
+              detachColorTokenFromStyle(node.styles.tablet, tokenRef, fallbackValue);
+            }
+            if (node.styles.mobile) {
+              detachColorTokenFromStyle(node.styles.mobile, tokenRef, fallbackValue);
+            }
+          }
+          delete draft.tokens.colors[tokenId];
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      addTextStyleToken: (token) => {
+        const id = token.id.trim();
+        if (!id || get().tokens.textStyles[id]) {
+          return false;
+        }
+        set((draft) => {
+          draft.tokens.textStyles[id] = {
+            id,
+            name: token.name.trim() || id,
+            fontFamily: token.fontFamily || 'Inter, system-ui, sans-serif',
+            fontSize: token.fontSize,
+            fontWeight: token.fontWeight,
+            lineHeight: token.lineHeight,
+            ...(token.letterSpacing !== undefined
+              ? { letterSpacing: token.letterSpacing }
+              : {}),
+            ...(token.textTransform !== undefined
+              ? { textTransform: token.textTransform }
+              : {}),
+          };
+          draft.updatedAt = new Date().toISOString();
+        });
+        return true;
+      },
+
+      updateTextStyleToken: (tokenId, patch) => {
+        const existing = get().tokens.textStyles[tokenId];
+        if (!existing) return;
+
+        set((draft) => {
+          const draftToken = draft.tokens.textStyles[tokenId];
+          if (!draftToken) return;
+          if (patch.name !== undefined) draftToken.name = patch.name;
+          if (patch.fontFamily !== undefined) draftToken.fontFamily = patch.fontFamily;
+          if (patch.fontSize !== undefined) draftToken.fontSize = patch.fontSize;
+          if (patch.fontWeight !== undefined) draftToken.fontWeight = patch.fontWeight;
+          if (patch.lineHeight !== undefined) draftToken.lineHeight = patch.lineHeight;
+          if ('letterSpacing' in patch) {
+            if (patch.letterSpacing === undefined) {
+              delete draftToken.letterSpacing;
+            } else {
+              draftToken.letterSpacing = patch.letterSpacing;
+            }
+          }
+          if ('textTransform' in patch) {
+            if (patch.textTransform === undefined) {
+              delete draftToken.textTransform;
+            } else {
+              draftToken.textTransform = patch.textTransform;
+            }
+          }
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      deleteTextStyleToken: (tokenId) => {
+        const existing = get().tokens.textStyles[tokenId];
+        if (!existing) return;
+
+        const tokenRef = `token:text:${tokenId}`;
+        const snapshot: TextStyleToken = { ...existing };
+
+        set((draft) => {
+          for (const node of Object.values(draft.nodes)) {
+            detachTextTokenFromStyle(node.styles.desktop, tokenRef, snapshot);
+            if (node.styles.tablet) {
+              detachTextTokenFromStyle(node.styles.tablet, tokenRef, snapshot);
+            }
+            if (node.styles.mobile) {
+              detachTextTokenFromStyle(node.styles.mobile, tokenRef, snapshot);
+            }
+          }
+          delete draft.tokens.textStyles[tokenId];
+          draft.updatedAt = new Date().toISOString();
+        });
       },
 
       toggleVisibility: (nodeId) => {
