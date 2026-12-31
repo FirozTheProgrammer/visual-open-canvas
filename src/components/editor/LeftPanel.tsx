@@ -1,10 +1,11 @@
-import { Layers, Palette, PlusSquare } from 'lucide-react';
+import { FileText, Layers, Palette, PlusSquare } from 'lucide-react';
 import {
   useEditorUIStore,
   type LeftPanelTab,
 } from '../../store/useEditorUIStore';
 import { InsertPanel } from './InsertPanel';
 import { LayersTree } from './LayersTree';
+import { PagesPanel } from './PagesPanel';
 import { TokensPanel } from './TokensPanel';
 
 const TABS: readonly {
@@ -12,6 +13,7 @@ const TABS: readonly {
   label: string;
   Icon: typeof Layers;
 }[] = [
+  { id: 'pages', label: 'Pages', Icon: FileText },
   { id: 'layers', label: 'Layers', Icon: Layers },
   { id: 'insert', label: 'Insert', Icon: PlusSquare },
   { id: 'tokens', label: 'Tokens', Icon: Palette },
@@ -31,7 +33,7 @@ export function LeftPanel() {
         <div
           role="tablist"
           aria-label="Left panel sections"
-          className="grid grid-cols-3 gap-1 rounded-lg bg-neutral-900 p-0.5 ring-1 ring-neutral-800/90"
+          className="grid grid-cols-4 gap-0.5 rounded-lg bg-neutral-900 p-0.5 ring-1 ring-neutral-800/90"
         >
           {TABS.map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
@@ -41,14 +43,15 @@ export function LeftPanel() {
                 role="tab"
                 type="button"
                 aria-selected={isActive}
+                title={label}
                 onClick={() => setActiveTab(id)}
-                className={`inline-flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex h-7 items-center justify-center gap-1 rounded-md px-1 text-[10px] font-medium transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-neutral-800 text-neutral-100 shadow-sm'
                     : 'text-neutral-400 hover:text-neutral-200'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <Icon className="h-3 w-3 shrink-0" />
                 <span>{label}</span>
               </button>
             );
@@ -58,6 +61,7 @@ export function LeftPanel() {
 
       {/* Scrollable Tab Body */}
       <div className="editor-scroll flex-1 overflow-y-auto overflow-x-hidden">
+        {activeTab === 'pages' && <PagesPanel />}
         {activeTab === 'layers' && <LayersTree />}
         {activeTab === 'insert' && <InsertPanel />}
         {activeTab === 'tokens' && <TokensPanel />}

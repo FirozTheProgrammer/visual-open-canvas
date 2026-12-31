@@ -369,6 +369,20 @@ export interface BuilderActions {
   ) => void;
   detachComponentInstance: (nodeId: string) => string | null;
   deleteComponentDefinition: (componentId: string) => void;
+  addPage: (name?: string) => string;
+  duplicatePage: (pageId: string) => string | null;
+  deletePage: (pageId: string) => boolean;
+  switchPage: (pageId: string) => void;
+  updatePageMeta: (
+    pageId: string,
+    patch: {
+      name?: string;
+      slug?: string;
+      title?: string;
+      description?: string;
+      ogImage?: string;
+    },
+  ) => void;
   toggleVisibility: (nodeId: string) => void;
   toggleLock: (nodeId: string) => void;
   loadDocument: (document: ProjectDocument) => void;
@@ -1188,6 +1202,216 @@ export const useBuilderStore = create<BuilderStore>()(
         if (nextSelectedId !== ui.selectedNodeId) {
           ui.selectNode(nextSelectedId);
         }
+      },
+
+      addPage: (name) => {
+        const state = get();
+        const count = Object.keys(state.pages).length + 1;
+        const pageName = name?.trim() || `Page ${count}`;
+        const baseSlug = pageName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '') || `page-${count}`;
+        let slug = `/${baseSlug}`;
+        const existingSlugs = new Set(Object.values(state.pages).map((p) => p.slug));
+        let suffix = 2;
+        while (existingSlugs.has(slug)) {
+          slug = `/${baseSlug}-${suffix++}`;
+        }
+        const pageId = `page-${baseSlug}-${Date.now().toString(36)}`;
+        const rootId = generateNodeId('frame');
+        const sectionId = generateNodeId('frame');
+        const headingId = generateNodeId('text');
+
+        set((draft) => {
+          draft.nodes[rootId] = {
+            id: rootId,
+            name: `${pageName} Root`,
+            type: 'frame',
+            parentId: null,
+            childrenIds: [sectionId],
+            props: { tag: 'main' },
+            styles: {
+              desktop: {
+                display: 'flex',
+                position: 'relative',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'flex-start',
+                width: { mode: 'fill' },
+                minHeight: { mode: 'relative', value: 100, unit: 'vh' },
+                background: { type: 'solid', color: 'token:color:bg' },
+                overflowX: 'hidden',
+              },
+            },
+            locked: false,
+            hidden: false,
+          };
+          draft.nodes[sectionId] = {
+            id: sectionId,
+            name: 'Hero Section',
+            type: 'frame',
+            parentId: rootId,
+            childrenIds: [headingId],
+            props: { tag: 'section' },
+            styles: {
+              desktop: {
+                display: 'flex',
+                position: 'relative',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 16,
+                width: { mode: 'fill' },
+                maxWidth: { mode: 'fixed', value: 1200 },
+                padding: { top: 96, right: 32, bottom: 96, left: 32 },
+              },
+            },
+            locked: false,
+            hidden: false,
+          };
+          draft.nodes[headingId] = {
+            id: headingId,
+            name: 'Page Heading',
+            type: 'text',
+            parentId: sectionId,
+            childrenIds: [],
+            props: { content: pageName, tag: 'h1' },
+            styles: {
+              desktop: {
+                fontFamily: 'Inter, system-ui, sans-serif',
+                fontSize: 48,
+                fontWeight: 700,
+                lineHeight: 1.12,
+                letterSpacing: -1.4,
+                textAlign: 'center',
+                color: 'token:color:text-primary',
+              },
+              mobile: { fontSize: 32 },
+            },
+            locked: false,
+            hidden: false,
+          };
+          draft.pages[pageId] = {
+            id: pageId,
+            name: pageName,
+            slug,
+            rootId,
+            meta: { title: `${pageName} — ${draft.projectName}` },
+          };
+          draft.activePageId = pageId;
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        const ui = useEditorUIStore.getState();
+        ui.selectNode(rootId);
+        ui.setHoveredNode(null);
+        ui.setEditingNodeId(null);
+        ui.setActiveState('default');
+        return pageId;
+      },
+
+      duplicatePage: (pageId) => {
+        const state = get();
+        const sourcePage = state.pages[pageId];
+        if (!sourcePage) return null;
+        const cloned = cloneSubtree(state.nodes, sourcePage.rootId, {
+          targetParentId: null,
+        });
+        if (!cloned) return null;
+
+        const copyName = `${sourcePage.name} Copy`;
+        const baseSlug = sourcePage.slug.replace(/^\/+/, '') || 'page';
+        let slug = `/${baseSlug}-copy`;
+        const existingSlugs = new Set(Object.values(state.pages).map((p) => p.slug));
+        let suffix = 2;
+        while (existingSlugs.has(slug)) {
+          slug = `/${baseSlug}-copy-${suffix++}`;
+        }
+        const newPageId = `page-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+
+        set((draft) => {
+          for (const node of cloned.nodes) {
+            draft.nodes[node.id] = node;
+          }
+          draft.pages[newPageId] = {
+            id: newPageId,
+            name: copyName,
+            slug,
+            rootId: cloned.rootId,
+            meta: { ...sourcePage.meta, title: `${copyName}` },
+          };
+          draft.activePageId = newPageId;
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        const ui = useEditorUIStore.getState();
+        ui.selectNode(cloned.rootId);
+        ui.setHoveredNode(null);
+        ui.setEditingNodeId(null);
+        ui.setActiveState('default');
+        return newPageId;
+      },
+
+      deletePage: (pageId) => {
+        const state = get();
+        const pageIds = Object.keys(state.pages);
+        if (pageIds.length <= 1 || !state.pages[pageId]) return false;
+
+        const targetPage = state.pages[pageId]!;
+        const toDelete = collectDescendantIds(state.nodes, targetPage.rootId);
+        const remainingIds = pageIds.filter((id) => id !== pageId);
+        const nextActiveId =
+          state.activePageId === pageId ? remainingIds[0]! : state.activePageId;
+        const nextRootId = state.pages[nextActiveId]?.rootId ?? null;
+
+        set((draft) => {
+          for (const id of toDelete) {
+            delete draft.nodes[id];
+          }
+          delete draft.pages[pageId];
+          draft.activePageId = nextActiveId;
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        if (state.activePageId === pageId) {
+          const ui = useEditorUIStore.getState();
+          ui.selectNode(nextRootId);
+          ui.setHoveredNode(null);
+          ui.setEditingNodeId(null);
+          ui.setActiveState('default');
+        }
+        return true;
+      },
+
+      switchPage: (pageId) => {
+        const page = get().pages[pageId];
+        if (!page) return;
+        set((draft) => {
+          draft.activePageId = pageId;
+        });
+        const ui = useEditorUIStore.getState();
+        ui.selectNode(page.rootId);
+        ui.setHoveredNode(null);
+        ui.setEditingNodeId(null);
+        ui.setActiveState('default');
+        ui.setCanvasDrag(null);
+      },
+
+      updatePageMeta: (pageId, patch) => {
+        if (!get().pages[pageId]) return;
+        set((draft) => {
+          const page = draft.pages[pageId];
+          if (!page) return;
+          if (patch.name !== undefined) page.name = patch.name;
+          if (patch.slug !== undefined) {
+            const raw = patch.slug.trim();
+            page.slug = raw.startsWith('/') ? raw : `/${raw}`;
+          }
+          if (patch.title !== undefined) page.meta.title = patch.title;
+          if (patch.description !== undefined) page.meta.description = patch.description;
+          if (patch.ogImage !== undefined) page.meta.ogImage = patch.ogImage;
+          draft.updatedAt = new Date().toISOString();
+        });
       },
 
       toggleVisibility: (nodeId) => {

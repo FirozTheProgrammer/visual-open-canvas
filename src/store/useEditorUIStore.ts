@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import type { Breakpoint, InteractiveState } from '../types/builder';
 
-export type LeftPanelTab = 'layers' | 'insert' | 'tokens';
+export type LeftPanelTab = 'pages' | 'layers' | 'insert' | 'tokens';
 export type CanvasViewMode = 'all' | 'single';
+export type SaveStatus = 'saved' | 'saving' | 'unsaved';
 
 export interface ViewportPan {
   x: number;
@@ -61,6 +62,8 @@ export interface EditorUIState {
   activeLeftTab: LeftPanelTab;
   isPreviewMode: boolean;
   isExportModalOpen: boolean;
+  isProjectsModalOpen: boolean;
+  saveStatus: SaveStatus;
   fitTrigger: number;
 }
 
@@ -81,6 +84,8 @@ export interface EditorUIActions {
   setActiveLeftTab: (tab: LeftPanelTab) => void;
   setPreviewMode: (enabled: boolean) => void;
   setExportModalOpen: (open: boolean) => void;
+  setProjectsModalOpen: (open: boolean) => void;
+  setSaveStatus: (status: SaveStatus) => void;
 }
 
 export type EditorUIStore = EditorUIState & EditorUIActions;
@@ -99,6 +104,8 @@ export const useEditorUIStore = create<EditorUIStore>()((set) => ({
   activeLeftTab: 'layers',
   isPreviewMode: false,
   isExportModalOpen: false,
+  isProjectsModalOpen: false,
+  saveStatus: 'saved',
   fitTrigger: 0,
 
   selectNode: (nodeId) =>
@@ -164,4 +171,8 @@ export const useEditorUIStore = create<EditorUIStore>()((set) => ({
     }),
 
   setExportModalOpen: (open) => set({ isExportModalOpen: open }),
+
+  setProjectsModalOpen: (open) => set({ isProjectsModalOpen: open }),
+
+  setSaveStatus: (saveStatus) => set({ saveStatus }),
 }));
