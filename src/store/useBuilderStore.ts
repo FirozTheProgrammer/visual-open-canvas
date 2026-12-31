@@ -1,0 +1,634 @@
+import { create } from 'zustand';
+import { immer } from 'zustand/middleware/immer';
+import { temporal } from 'zundo';
+import type { Draft } from 'immer';
+import {
+  CONTAINER_NODE_TYPES,
+  type Breakpoint,
+  type BreakpointConfig,
+  type BuilderNode,
+  type DesignTokens,
+  type NodePropsMap,
+  type NodeType,
+  type Page,
+  type ProjectDocument,
+  type ResponsiveStyles,
+  type StyleProps,
+} from '../types/builder';
+import { createStarterProject } from '../data/starterTemplates';
+import {
+  cloneSubtree,
+  collectDescendantIds,
+  generateNodeId,
+  isDescendant,
+} from '../utils/treeOps';
+import { useEditorUIStore } from './useEditorUIStore';
+
+/* -------------------------------------------------------------------------- */
+/*                               Node Defaults                                */
+/* -------------------------------------------------------------------------- */
+
+function deepClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function getDefaultNodeName(type: NodeType): string {
+  switch (type) {
+    case 'frame':
+      return 'Frame';
+    case 'stack':
+      return 'Stack';
+    case 'text':
+      return 'Text';
+    case 'image':
+      return 'Image';
+    case 'button':
+      return 'Button';
+    case 'link':
+      return 'Link';
+    case 'icon':
+      return 'Icon';
+    case 'embed':
+      return 'Embed';
+  }
+}
+
+function getDefaultNodeProps<T extends NodeType>(type: T): NodePropsMap[T] {
+  const defaults: NodePropsMap = {
+    frame: { tag: 'div' },
+    stack: { tag: 'div' },
+    text: { content: 'New text block', tag: 'p' },
+    image: {
+      src: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80',
+      alt: 'Placeholder image',
+      loading: 'lazy',
+    },
+    button: { label: 'Button', variant: 'primary' },
+    link: { label: 'Learn more', href: '#', target: '_self' },
+    icon: { name: 'Sparkles', size: 20, strokeWidth: 2 },
+    embed: { html: '', title: 'Embedded Content' },
+  };
+  return deepClone(defaults[type]);
+}
+
+function getDefaultDesktopStyles(type: NodeType): StyleProps {
+  switch (type) {
+    case 'frame':
+      return {
+        display: 'flex',
+        position: 'relative',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        justifyContent: 'flex-start',
+        width: { mode: 'fill' },
+        height: { mode: 'hug' },
+        padding: { top: 24, right: 24, bottom: 24, left: 24 },
+      };
+    case 'stack':
+      return {
+        display: 'flex',
+        position: 'relative',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        justifyContent: 'flex-start',
+        gap: 16,
+        width: { mode: 'hug' },
+        height: { mode: 'hug' },
+      };
+    case 'text':
+      return {
+        position: 'relative',
+        width: { mode: 'hug' },
+        height: { mode: 'hug' },
+        fontFamily: 'Inter, system-ui, sans-serif',
+        fontSize: 16,
+        fontWeight: 400,
+        lineHeight: 1.5,
+        color: 'token:color:text-primary',
+      };
+    case 'image':
+      return {
+        position: 'relative',
+        width: { mode: 'fill' },
+        height: { mode: 'fixed', value: 320 },
+        borderRadius: 12,
+        objectFit: 'cover',
+        overflow: 'hidden',
+      };
+    case 'button':
+      return {
+        display: 'inline-flex',
+        position: 'relative',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        width: { mode: 'hug' },
+        height: { mode: 'hug' },
+        padding: { top: 12, right: 20, bottom: 12, left: 20 },
+        borderRadius: 10,
+        background: {
+          type: 'solid',
+          color: 'token:color:accent',
+        },
+        color: '#FFFFFF',
+        fontFamily: 'Inter, system-ui, sans-serif',
+        fontSize: 15,
+        fontWeight: 600,
+        lineHeight: 1.2,
+        cursor: 'pointer',
+      };
+    case 'link':
+      return {
+        display: 'inline-flex',
+        position: 'relative',
+        alignItems: 'center',
+        width: { mode: 'hug' },
+        height: { mode: 'hug' },
+        color: 'token:color:accent',
+        fontFamily: 'Inter, system-ui, sans-serif',
+        fontSize: 15,
+        fontWeight: 500,
+        textDecoration: 'none',
+        cursor: 'pointer',
+      };
+    case 'icon':
+      return {
+        display: 'inline-flex',
+        position: 'relative',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: { mode: 'fixed', value: 20 },
+        height: { mode: 'fixed', value: 20 },
+        color: 'token:color:text-primary',
+      };
+    case 'embed':
+      return {
+        position: 'relative',
+        width: { mode: 'fill' },
+        height: { mode: 'fixed', value: 360 },
+        overflow: 'hidden',
+      };
+  }
+}
+
+function applyStylePatch(
+  target: Draft<StyleProps>,
+  patch: Partial<StyleProps>,
+): void {
+  const targetRecord = target as Record<string, unknown>;
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) {
+      delete targetRecord[key];
+    } else {
+      targetRecord[key] = value;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                 Store Types                                */
+/* -------------------------------------------------------------------------- */
+
+export interface AddNodeInput<T extends NodeType = NodeType> {
+  type: T;
+  parentId: string;
+  index?: number;
+  name?: string;
+  props?: Partial<NodePropsMap[T]>;
+  styles?: Partial<ResponsiveStyles>;
+  id?: string;
+  select?: boolean;
+}
+
+/** Persistent document slice tracked by Zundo undo/redo */
+export interface BuilderDocumentState {
+  projectId: string;
+  projectName: string;
+  projectVersion: string;
+  createdAt: string;
+  updatedAt: string;
+  activePageId: string;
+  breakpoints: BreakpointConfig;
+  tokens: DesignTokens;
+  pages: Record<string, Page>;
+  /** Single source of truth: normalized flat node map */
+  nodes: Record<string, BuilderNode>;
+}
+
+export interface BuilderActions {
+  addNode: <T extends NodeType>(input: AddNodeInput<T>) => string | null;
+  deleteNode: (nodeId: string) => void;
+  duplicateNode: (nodeId: string) => string | null;
+  moveNode: (
+    nodeId: string,
+    targetParentId: string,
+    targetIndex: number,
+  ) => boolean;
+  updateNodeStyle: (
+    nodeId: string,
+    stylePatch: Partial<StyleProps>,
+    breakpoint?: Breakpoint,
+  ) => void;
+  updateNodeProps: <T extends NodeType = NodeType>(
+    nodeId: string,
+    propsPatch: Partial<NodePropsMap[T]>,
+  ) => void;
+  toggleVisibility: (nodeId: string) => void;
+  toggleLock: (nodeId: string) => void;
+  loadDocument: (document: ProjectDocument) => void;
+  exportDocument: () => ProjectDocument;
+  /** Convenience delegates to `useEditorUIStore` (ephemeral UI state) */
+  selectNode: (nodeId: string | null) => void;
+  setHoveredNode: (nodeId: string | null) => void;
+  setActiveBreakpoint: (breakpoint: Breakpoint) => void;
+}
+
+export type BuilderStore = BuilderDocumentState & BuilderActions;
+
+export type TemporalDocumentSnapshot = Pick<
+  BuilderDocumentState,
+  'projectName' | 'activePageId' | 'breakpoints' | 'tokens' | 'pages' | 'nodes'
+>;
+
+/* -------------------------------------------------------------------------- */
+/*                               Store Creation                               */
+/* -------------------------------------------------------------------------- */
+
+const starterProject = createStarterProject();
+
+export const useBuilderStore = create<BuilderStore>()(
+  temporal(
+    immer<BuilderStore>((set, get) => ({
+      projectId: starterProject.id,
+      projectName: starterProject.name,
+      projectVersion: starterProject.version,
+      createdAt: starterProject.createdAt,
+      updatedAt: starterProject.updatedAt,
+      activePageId: starterProject.activePageId,
+      breakpoints: starterProject.breakpoints,
+      tokens: starterProject.tokens,
+      pages: starterProject.pages,
+      nodes: starterProject.nodes,
+
+      addNode: (input) => {
+        const currentNodes = get().nodes;
+        const parent = currentNodes[input.parentId];
+        if (!parent || parent.locked || !CONTAINER_NODE_TYPES.has(parent.type)) {
+          return null;
+        }
+
+        const newId = input.id ?? generateNodeId(input.type);
+        if (currentNodes[newId]) {
+          return null;
+        }
+
+        const defaultProps = getDefaultNodeProps(input.type);
+        const mergedProps = {
+          ...defaultProps,
+          ...(input.props ?? {}),
+        };
+
+        const desktopStyles: StyleProps = {
+          ...getDefaultDesktopStyles(input.type),
+          ...(input.styles?.desktop ?? {}),
+        };
+
+        const styles: ResponsiveStyles = {
+          desktop: desktopStyles,
+          ...(input.styles?.tablet && Object.keys(input.styles.tablet).length > 0
+            ? { tablet: { ...input.styles.tablet } }
+            : {}),
+          ...(input.styles?.mobile && Object.keys(input.styles.mobile).length > 0
+            ? { mobile: { ...input.styles.mobile } }
+            : {}),
+        };
+
+        const newNode = {
+          id: newId,
+          name: input.name ?? getDefaultNodeName(input.type),
+          type: input.type,
+          parentId: input.parentId,
+          childrenIds: [],
+          props: mergedProps,
+          styles,
+          locked: false,
+          hidden: false,
+        } as BuilderNode;
+
+        set((draft) => {
+          const draftParent = draft.nodes[input.parentId];
+          if (!draftParent) return;
+
+          draft.nodes[newId] = newNode;
+
+          const insertIndex =
+            input.index === undefined
+              ? draftParent.childrenIds.length
+              : Math.max(0, Math.min(input.index, draftParent.childrenIds.length));
+
+          draftParent.childrenIds.splice(insertIndex, 0, newId);
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        if (input.select ?? true) {
+          useEditorUIStore.getState().selectNode(newId);
+        }
+
+        return newId;
+      },
+
+      deleteNode: (nodeId) => {
+        const target = get().nodes[nodeId];
+        if (!target || target.parentId === null || target.locked) {
+          return;
+        }
+
+        const parentId = target.parentId;
+        const toDelete = collectDescendantIds(get().nodes, nodeId);
+        const deletedSet = new Set(toDelete);
+
+        set((draft) => {
+          const draftTarget = draft.nodes[nodeId];
+          if (!draftTarget || draftTarget.parentId === null || draftTarget.locked) {
+            return;
+          }
+
+          const parent = draft.nodes[draftTarget.parentId];
+          if (parent) {
+            parent.childrenIds = parent.childrenIds.filter((id) => id !== nodeId);
+          }
+
+          for (const id of toDelete) {
+            delete draft.nodes[id];
+          }
+
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        const ui = useEditorUIStore.getState();
+        if (ui.selectedNodeId && deletedSet.has(ui.selectedNodeId)) {
+          ui.selectNode(parentId);
+        }
+        if (ui.hoveredNodeId && deletedSet.has(ui.hoveredNodeId)) {
+          ui.setHoveredNode(null);
+        }
+      },
+
+      duplicateNode: (nodeId) => {
+        const currentNodes = get().nodes;
+        const source = currentNodes[nodeId];
+        if (!source || source.parentId === null) {
+          return null;
+        }
+
+        const parentId = source.parentId;
+        const parent = currentNodes[parentId];
+        if (!parent || parent.locked) {
+          return null;
+        }
+
+        const clonedResult = cloneSubtree(currentNodes, nodeId, {
+          targetParentId: parentId,
+          rootNameSuffix: ' Copy',
+        });
+        if (!clonedResult) {
+          return null;
+        }
+
+        set((draft) => {
+          const draftParent = draft.nodes[parentId];
+          if (!draftParent) return;
+
+          for (const cloned of clonedResult.nodes) {
+            draft.nodes[cloned.id] = cloned;
+          }
+
+          const originalIndex = draftParent.childrenIds.indexOf(nodeId);
+          const insertIndex =
+            originalIndex === -1 ? draftParent.childrenIds.length : originalIndex + 1;
+          draftParent.childrenIds.splice(insertIndex, 0, clonedResult.rootId);
+
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        useEditorUIStore.getState().selectNode(clonedResult.rootId);
+        return clonedResult.rootId;
+      },
+
+      moveNode: (nodeId, targetParentId, targetIndex) => {
+        const currentNodes = get().nodes;
+        const node = currentNodes[nodeId];
+        const targetParent = currentNodes[targetParentId];
+
+        if (!node || node.parentId === null || node.locked) {
+          return false;
+        }
+        if (
+          !targetParent ||
+          targetParent.locked ||
+          !CONTAINER_NODE_TYPES.has(targetParent.type)
+        ) {
+          return false;
+        }
+        if (isDescendant(currentNodes, nodeId, targetParentId)) {
+          return false;
+        }
+
+        const oldParent = currentNodes[node.parentId];
+        if (!oldParent || oldParent.locked) {
+          return false;
+        }
+
+        const currentIndex = oldParent.childrenIds.indexOf(nodeId);
+        if (node.parentId === targetParentId) {
+          const maxIndex = Math.max(0, targetParent.childrenIds.length - 1);
+          const clampedIndex = Math.max(0, Math.min(targetIndex, maxIndex));
+          if (currentIndex === clampedIndex) {
+            return false;
+          }
+        }
+
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          const draftTargetParent = draft.nodes[targetParentId];
+          if (!draftNode || draftNode.parentId === null || !draftTargetParent) {
+            return;
+          }
+
+          const draftOldParent = draft.nodes[draftNode.parentId];
+          if (!draftOldParent) {
+            return;
+          }
+
+          draftOldParent.childrenIds = draftOldParent.childrenIds.filter(
+            (id) => id !== nodeId,
+          );
+
+          const clampedInsertIndex = Math.max(
+            0,
+            Math.min(targetIndex, draftTargetParent.childrenIds.length),
+          );
+          draftTargetParent.childrenIds.splice(clampedInsertIndex, 0, nodeId);
+          draftNode.parentId = targetParentId;
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        return true;
+      },
+
+      updateNodeStyle: (nodeId, stylePatch, breakpoint) => {
+        const targetBreakpoint =
+          breakpoint ?? useEditorUIStore.getState().activeBreakpoint;
+        const targetNode = get().nodes[nodeId];
+        if (!targetNode || targetNode.locked) {
+          return;
+        }
+        if (Object.keys(stylePatch).length === 0) {
+          return;
+        }
+
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode || draftNode.locked) return;
+
+          if (targetBreakpoint === 'desktop') {
+            applyStylePatch(draftNode.styles.desktop, stylePatch);
+          } else {
+            const existingOverrides = draftNode.styles[targetBreakpoint] ?? {};
+            draftNode.styles[targetBreakpoint] = existingOverrides;
+            applyStylePatch(existingOverrides, stylePatch);
+
+            if (Object.keys(existingOverrides).length === 0) {
+              delete draftNode.styles[targetBreakpoint];
+            }
+          }
+
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      updateNodeProps: (nodeId, propsPatch) => {
+        const targetNode = get().nodes[nodeId];
+        if (!targetNode || targetNode.locked) {
+          return;
+        }
+        if (Object.keys(propsPatch).length === 0) {
+          return;
+        }
+
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode || draftNode.locked) return;
+
+          const propsRecord = draftNode.props as Record<string, unknown>;
+          for (const [key, value] of Object.entries(propsPatch)) {
+            if (value === undefined) {
+              delete propsRecord[key];
+            } else {
+              propsRecord[key] = value;
+            }
+          }
+
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      toggleVisibility: (nodeId) => {
+        if (!get().nodes[nodeId]) return;
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode) return;
+          draftNode.hidden = !draftNode.hidden;
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      toggleLock: (nodeId) => {
+        if (!get().nodes[nodeId]) return;
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode) return;
+          draftNode.locked = !draftNode.locked;
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      loadDocument: (document) => {
+        set((draft) => {
+          draft.projectId = document.id;
+          draft.projectName = document.name;
+          draft.projectVersion = document.version;
+          draft.createdAt = document.createdAt;
+          draft.updatedAt = document.updatedAt;
+          draft.activePageId = document.activePageId;
+          draft.breakpoints = deepClone(document.breakpoints);
+          draft.tokens = deepClone(document.tokens);
+          draft.pages = deepClone(document.pages);
+          draft.nodes = deepClone(document.nodes);
+        });
+
+        const activePage = document.pages[document.activePageId];
+        useEditorUIStore.getState().selectNode(activePage?.rootId ?? null);
+        useEditorUIStore.getState().setHoveredNode(null);
+      },
+
+      exportDocument: () => {
+        const state = get();
+        return deepClone<ProjectDocument>({
+          id: state.projectId,
+          name: state.projectName,
+          version: state.projectVersion,
+          createdAt: state.createdAt,
+          updatedAt: state.updatedAt,
+          activePageId: state.activePageId,
+          breakpoints: state.breakpoints,
+          tokens: state.tokens,
+          pages: state.pages,
+          nodes: state.nodes,
+        });
+      },
+
+      selectNode: (nodeId) => {
+        if (nodeId === null) {
+          useEditorUIStore.getState().selectNode(null);
+          return;
+        }
+        useEditorUIStore
+          .getState()
+          .selectNode(get().nodes[nodeId] ? nodeId : null);
+      },
+
+      setHoveredNode: (nodeId) => {
+        if (nodeId === null) {
+          useEditorUIStore.getState().setHoveredNode(null);
+          return;
+        }
+        useEditorUIStore
+          .getState()
+          .setHoveredNode(get().nodes[nodeId] ? nodeId : null);
+      },
+
+      setActiveBreakpoint: (breakpoint) => {
+        useEditorUIStore.getState().setActiveBreakpoint(breakpoint);
+      },
+    })),
+    {
+      limit: 100,
+      partialize: (state): TemporalDocumentSnapshot => ({
+        projectName: state.projectName,
+        activePageId: state.activePageId,
+        breakpoints: state.breakpoints,
+        tokens: state.tokens,
+        pages: state.pages,
+        nodes: state.nodes,
+      }),
+      equality: (pastState, currentState) =>
+        pastState.nodes === currentState.nodes &&
+        pastState.pages === currentState.pages &&
+        pastState.activePageId === currentState.activePageId &&
+        pastState.tokens === currentState.tokens &&
+        pastState.breakpoints === currentState.breakpoints &&
+        pastState.projectName === currentState.projectName,
+    },
+  ),
+);
