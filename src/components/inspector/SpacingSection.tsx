@@ -1,13 +1,9 @@
 import { useState } from 'react';
 import { Maximize2, Square } from 'lucide-react';
 import type { BoxSpacing, BuilderNode, StyleProps } from '../../types/builder';
-import { useBuilderStore } from '../../store/useBuilderStore';
-import { useEditorUIStore } from '../../store/useEditorUIStore';
-import { resolveBreakpointStyles } from '../../utils/resolveStyles';
 import {
   INSPECTOR_LABEL_CLASS,
   ensureBoxSpacing,
-  isStyleOverridden,
 } from './inspectorHelpers';
 import {
   InspectorSection,
@@ -15,6 +11,7 @@ import {
   ScrubNumberInput,
   type ScrubModifiers,
 } from './InspectorPrimitives';
+import { useInspectorStyleContext } from './useInspectorStyleContext';
 
 type SideKey = keyof BoxSpacing;
 
@@ -139,27 +136,17 @@ function BoxSpacingControl({
 const SPACING_RESET_KEYS: (keyof StyleProps)[] = ['padding', 'margin'];
 
 export function SpacingSection({ node }: { node: BuilderNode }) {
-  const updateNodeStyle = useBuilderStore((s) => s.updateNodeStyle);
-  const resetNodeStyleProp = useBuilderStore((s) => s.resetNodeStyleProp);
-  const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
-
-  const styles = resolveBreakpointStyles(node, activeBreakpoint);
+  const { styles, patch, reset, hasOverride } = useInspectorStyleContext(node);
   const padding = ensureBoxSpacing(styles.padding);
   const margin = ensureBoxSpacing(styles.margin);
 
-  const hasSectionOverrides = isStyleOverridden(
-    node,
-    activeBreakpoint,
-    SPACING_RESET_KEYS,
-  );
+  const hasSectionOverrides = hasOverride(SPACING_RESET_KEYS);
 
   return (
     <InspectorSection
       title="Spacing"
       showReset={hasSectionOverrides}
-      onReset={() =>
-        resetNodeStyleProp(node.id, SPACING_RESET_KEYS, activeBreakpoint)
-      }
+      onReset={() => reset(SPACING_RESET_KEYS)}
     >
       <BoxSpacingControl
         nodeId={node.id}
@@ -167,9 +154,7 @@ export function SpacingSection({ node }: { node: BuilderNode }) {
         label="Padding"
         spacing={padding}
         min={0}
-        onChange={(next) =>
-          updateNodeStyle(node.id, { padding: next }, activeBreakpoint)
-        }
+        onChange={(next) => patch({ padding: next })}
       />
 
       <BoxSpacingControl
@@ -177,9 +162,7 @@ export function SpacingSection({ node }: { node: BuilderNode }) {
         prop="margin"
         label="Margin"
         spacing={margin}
-        onChange={(next) =>
-          updateNodeStyle(node.id, { margin: next }, activeBreakpoint)
-        }
+        onChange={(next) => patch({ margin: next })}
       />
 
       <p className="text-[10px] text-neutral-500">

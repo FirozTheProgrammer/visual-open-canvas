@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { Columns, Rows } from 'lucide-react';
 import type { BuilderNode, StyleProps } from '../../types/builder';
-import { useBuilderStore } from '../../store/useBuilderStore';
-import { useEditorUIStore } from '../../store/useEditorUIStore';
-import { resolveBreakpointStyles } from '../../utils/resolveStyles';
 import { ALIGN_OPTIONS, FlexAlignControls } from './FlexAlignControls';
 import {
   INSPECTOR_LABEL_CLASS,
@@ -12,10 +9,10 @@ import {
   SEGMENT_BTN_BASE,
   SEGMENT_BTN_IDLE,
   SEGMENT_GROUP_CLASS,
-  isStyleOverridden,
   parseGridColumns,
 } from './inspectorHelpers';
 import { InspectorSection, OverrideDot, ScrubNumberInput } from './InspectorPrimitives';
+import { useInspectorStyleContext } from './useInspectorStyleContext';
 
 const LAYOUT_RESET_KEYS: (keyof StyleProps)[] = [
   'position', 'top', 'right', 'bottom', 'left', 'zIndex',
@@ -37,11 +34,7 @@ function sizeToNumber(size: StyleProps['top']): number | undefined {
 }
 
 export function LayoutSection({ node }: { node: BuilderNode }) {
-  const updateNodeStyle = useBuilderStore((s) => s.updateNodeStyle);
-  const resetNodeStyleProp = useBuilderStore((s) => s.resetNodeStyleProp);
-  const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
-
-  const styles = resolveBreakpointStyles(node, activeBreakpoint);
+  const { styles, patch, reset, hasOverride } = useInspectorStyleContext(node);
   const position = styles.position ?? 'relative';
   const display = styles.display ?? 'block';
   const isFlex = display === 'flex' || display === 'inline-flex';
@@ -51,9 +44,6 @@ export function LayoutSection({ node }: { node: BuilderNode }) {
   const [splitGap, setSplitGap] = useState(
     styles.rowGap !== undefined || styles.columnGap !== undefined,
   );
-
-  const patch = (next: Partial<StyleProps>) =>
-    updateNodeStyle(node.id, next, activeBreakpoint);
 
   const handleDisplayChange = (next: 'flex' | 'grid' | 'block' | 'none') => {
     if (next === 'grid') {
@@ -80,8 +70,8 @@ export function LayoutSection({ node }: { node: BuilderNode }) {
   return (
     <InspectorSection
       title="Layout"
-      showReset={isStyleOverridden(node, activeBreakpoint, LAYOUT_RESET_KEYS)}
-      onReset={() => resetNodeStyleProp(node.id, LAYOUT_RESET_KEYS, activeBreakpoint)}
+      showReset={hasOverride(LAYOUT_RESET_KEYS)}
+      onReset={() => reset(LAYOUT_RESET_KEYS)}
     >
       {/* Position */}
       <div className="space-y-1">

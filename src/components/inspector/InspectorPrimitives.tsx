@@ -88,9 +88,49 @@ export function OverrideDot({
 }: OverrideDotProps) {
   const node = useBuilderStore((s) => s.nodes[nodeId]);
   const resetNodeStyleProp = useBuilderStore((s) => s.resetNodeStyleProp);
+  const resetNodeStateStyleProp = useBuilderStore(
+    (s) => s.resetNodeStateStyleProp,
+  );
   const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
+  const activeState = useEditorUIStore((s) => s.activeState);
 
-  if (!node || !isStyleOverridden(node, activeBreakpoint, prop)) {
+  if (!node) return null;
+
+  if (activeState !== 'default') {
+    const stateLayer = node.states?.[activeState];
+    const keys = Array.isArray(prop) ? prop : [prop];
+    const isStateOverridden = Boolean(
+      stateLayer && keys.some((key) => stateLayer[key] !== undefined),
+    );
+    if (!isStateOverridden) return null;
+
+    const stateLabel = activeState === 'hover' ? 'Hover' : 'Active';
+    const title = label
+      ? `Reset ${label} in ${stateLabel} state`
+      : `Reset ${stateLabel} override`;
+    const dotClass = activeState === 'hover' ? 'bg-purple-400' : 'bg-amber-400';
+    const hoverClass =
+      activeState === 'hover'
+        ? 'hover:bg-purple-500/20'
+        : 'hover:bg-amber-500/20';
+
+    return (
+      <button
+        type="button"
+        title={title}
+        aria-label={title}
+        onClick={(event) => {
+          event.stopPropagation();
+          resetNodeStateStyleProp(nodeId, activeState, prop);
+        }}
+        className={`inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${hoverClass} ${className}`}
+      >
+        <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
+      </button>
+    );
+  }
+
+  if (!isStyleOverridden(node, activeBreakpoint, prop)) {
     return null;
   }
 

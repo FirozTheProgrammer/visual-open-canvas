@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CodeXml,
   Columns2,
+  Component,
   Eye,
   EyeOff,
   Image as ImageIcon,
@@ -60,6 +61,8 @@ function NodeTypeIcon({ node }: { node: BuilderNode }) {
       return <Sparkles className="h-3.5 w-3.5 shrink-0 text-yellow-400" />;
     case 'embed':
       return <CodeXml className="h-3.5 w-3.5 shrink-0 text-orange-400" />;
+    case 'componentInstance':
+      return <Component className="h-3.5 w-3.5 shrink-0 text-purple-400" />;
   }
 }
 
@@ -299,7 +302,11 @@ export function LayersTree() {
 
           <NodeTypeIcon node={node} />
 
-          <span className="flex-1 truncate font-medium leading-none">
+          <span
+            className={`flex-1 truncate font-medium leading-none ${
+              node.type === 'componentInstance' ? 'text-purple-200' : ''
+            }`}
+          >
             {node.name}
           </span>
 

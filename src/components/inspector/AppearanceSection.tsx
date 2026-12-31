@@ -7,14 +7,10 @@ import type {
   EffectsProps,
   StyleProps,
 } from '../../types/builder';
-import { useBuilderStore } from '../../store/useBuilderStore';
-import { useEditorUIStore } from '../../store/useEditorUIStore';
 import { beginHistoryBatch, type HistoryBatch } from '../../utils/historyBatch';
-import { resolveBreakpointStyles } from '../../utils/resolveStyles';
 import {
   INSPECTOR_LABEL_CLASS,
   INSPECTOR_SELECT_CLASS,
-  isStyleOverridden,
 } from './inspectorHelpers';
 import { FillControl } from './FillControl';
 import {
@@ -24,6 +20,7 @@ import {
   ScrubNumberInput,
 } from './InspectorPrimitives';
 import { ShadowListControl } from './ShadowListControl';
+import { useInspectorStyleContext } from './useInspectorStyleContext';
 
 const APPEARANCE_RESET_KEYS: (keyof StyleProps)[] = [
   'background',
@@ -53,11 +50,7 @@ function getCornerRadius(radius: BorderRadiusValue | undefined) {
 }
 
 export function AppearanceSection({ node }: { node: BuilderNode }) {
-  const updateNodeStyle = useBuilderStore((s) => s.updateNodeStyle);
-  const resetNodeStyleProp = useBuilderStore((s) => s.resetNodeStyleProp);
-  const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
-
-  const styles = resolveBreakpointStyles(node, activeBreakpoint);
+  const { styles, patch, reset, hasOverride } = useInspectorStyleContext(node);
   const opacityPct = Math.round((styles.opacity ?? 1) * 100);
   const border: BorderValue = styles.border ?? { width: 0, style: 'none', color: '#27272A' };
   const corners = getCornerRadius(styles.borderRadius);
@@ -77,25 +70,16 @@ export function AppearanceSection({ node }: { node: BuilderNode }) {
     };
   }, []);
 
-  const patch = (next: Partial<StyleProps>) =>
-    updateNodeStyle(node.id, next, activeBreakpoint);
-
   const patchEffects = (next: Partial<EffectsProps>) =>
     patch({ effects: { ...(styles.effects ?? {}), ...next } });
 
-  const hasSectionOverrides = isStyleOverridden(
-    node,
-    activeBreakpoint,
-    APPEARANCE_RESET_KEYS,
-  );
+  const hasSectionOverrides = hasOverride(APPEARANCE_RESET_KEYS);
 
   return (
     <InspectorSection
       title="Appearance"
       showReset={hasSectionOverrides}
-      onReset={() =>
-        resetNodeStyleProp(node.id, APPEARANCE_RESET_KEYS, activeBreakpoint)
-      }
+      onReset={() => reset(APPEARANCE_RESET_KEYS)}
     >
       <FillControl
         value={styles.background}

@@ -17,6 +17,7 @@ function captureSnapshot(): TemporalDocumentSnapshot {
     tokens: s.tokens,
     pages: s.pages,
     nodes: s.nodes,
+    components: s.components,
   };
 }
 
@@ -26,6 +27,7 @@ function snapshotsEqual(
 ): boolean {
   return (
     a.nodes === b.nodes &&
+    a.components === b.components &&
     a.pages === b.pages &&
     a.activePageId === b.activePageId &&
     a.tokens === b.tokens &&

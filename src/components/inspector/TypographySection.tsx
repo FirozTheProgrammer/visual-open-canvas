@@ -6,14 +6,12 @@ import type {
   TextStyleTokenRef,
 } from '../../types/builder';
 import { useBuilderStore } from '../../store/useBuilderStore';
-import { useEditorUIStore } from '../../store/useEditorUIStore';
 import {
   GOOGLE_FONTS,
   extractPrimaryFontName,
   loadGoogleFont,
   toFontFamilyCss,
 } from '../../utils/googleFonts';
-import { resolveBreakpointStyles } from '../../utils/resolveStyles';
 import {
   parseTextStyleTokenId,
   resolveTextStyleToken,
@@ -21,7 +19,6 @@ import {
 import {
   INSPECTOR_LABEL_CLASS,
   INSPECTOR_SELECT_CLASS,
-  isStyleOverridden,
 } from './inspectorHelpers';
 import {
   ColorPickerControl,
@@ -30,6 +27,7 @@ import {
   ScrubNumberInput,
 } from './InspectorPrimitives';
 import { TypographyAlignControls } from './TypographyAlignControls';
+import { useInspectorStyleContext } from './useInspectorStyleContext';
 
 const FONT_WEIGHTS: { value: FontWeight; label: string }[] = [
   { value: 100, label: '100 · Thin' },
@@ -67,11 +65,7 @@ function parseNumericLineHeight(value: number | string | undefined): number {
 
 export function TypographySection({ node }: { node: BuilderNode }) {
   const tokens = useBuilderStore((s) => s.tokens);
-  const updateNodeStyle = useBuilderStore((s) => s.updateNodeStyle);
-  const resetNodeStyleProp = useBuilderStore((s) => s.resetNodeStyleProp);
-  const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
-
-  const styles = resolveBreakpointStyles(node, activeBreakpoint);
+  const { styles, patch, reset, hasOverride } = useInspectorStyleContext(node);
   const textToken = resolveTextStyleToken(styles.textStyle, tokens);
   const textStyleList = Object.values(tokens.textStyles);
 
@@ -87,9 +81,6 @@ export function TypographySection({ node }: { node: BuilderNode }) {
     styles.letterSpacing ?? textToken?.letterSpacing ?? 0;
   const effectiveTransform =
     styles.textTransform ?? textToken?.textTransform ?? 'none';
-
-  const patch = (next: Partial<StyleProps>) =>
-    updateNodeStyle(node.id, next, activeBreakpoint);
 
   const handleTokenSelect = (tokenId: string) => {
     if (!tokenId) {
@@ -127,10 +118,8 @@ export function TypographySection({ node }: { node: BuilderNode }) {
     <InspectorSection
       title="Typography"
       defaultOpen={node.type === 'text' || node.type === 'button' || node.type === 'link'}
-      showReset={isStyleOverridden(node, activeBreakpoint, TYPOGRAPHY_RESET_KEYS)}
-      onReset={() =>
-        resetNodeStyleProp(node.id, TYPOGRAPHY_RESET_KEYS, activeBreakpoint)
-      }
+      showReset={hasOverride(TYPOGRAPHY_RESET_KEYS)}
+      onReset={() => reset(TYPOGRAPHY_RESET_KEYS)}
     >
       <div className="space-y-1">
         <div className="flex items-center justify-between">

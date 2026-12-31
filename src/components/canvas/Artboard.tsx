@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
@@ -13,6 +14,7 @@ import {
   type CanvasDropTarget,
 } from '../../store/useEditorUIStore';
 import { computeCanvasDropTarget } from '../../utils/canvasDropTarget';
+import { buildPreviewStateCss } from '../../utils/motionStyles';
 import { buildTokenCssVars } from '../../utils/tokenResolver';
 import { NodeRenderer } from './NodeRenderer';
 import { SelectionOverlay } from './SelectionOverlay';
@@ -48,11 +50,21 @@ export function Artboard({ breakpoint, width, rootId }: ArtboardProps) {
   const artboardBodyRef = useRef<HTMLDivElement | null>(null);
   const dragSessionRef = useRef<DragSession | null>(null);
   const tokens = useBuilderStore((s) => s.tokens);
+  const nodes = useBuilderStore((s) => s.nodes);
+  const components = useBuilderStore((s) => s.components);
   const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
   const zoom = useEditorUIStore((s) => s.zoom);
   const isPreviewMode = useEditorUIStore((s) => s.isPreviewMode);
   const setActiveBreakpoint = useEditorUIStore((s) => s.setActiveBreakpoint);
   const selectNode = useEditorUIStore((s) => s.selectNode);
+
+  const previewStateCss = useMemo(
+    () =>
+      isPreviewMode
+        ? buildPreviewStateCss(nodes, components, breakpoint, tokens)
+        : '',
+    [isPreviewMode, nodes, components, breakpoint, tokens],
+  );
 
   const finishDrag = useCallback((commit: boolean) => {
     const session = dragSessionRef.current;
@@ -300,6 +312,9 @@ export function Artboard({ breakpoint, width, rootId }: ArtboardProps) {
         }}
         className="relative bg-neutral-950 transition-shadow"
       >
+        {isPreviewMode && previewStateCss && (
+          <style data-jervese-states={breakpoint}>{previewStateCss}</style>
+        )}
         <NodeRenderer nodeId={rootId} breakpoint={breakpoint} />
         <SelectionOverlay breakpoint={breakpoint} artboardRef={artboardBodyRef} />
       </div>

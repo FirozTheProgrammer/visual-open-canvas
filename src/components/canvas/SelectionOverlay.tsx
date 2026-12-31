@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
-import { Lock } from 'lucide-react';
+import { Component, Lock } from 'lucide-react';
 import type { Breakpoint, SizeValue, StyleProps } from '../../types/builder';
 import { useBuilderStore } from '../../store/useBuilderStore';
 import {
@@ -160,6 +160,7 @@ function getHandleVisualStyle(
   handle: ResizeHandle,
   invZoom: number,
   rect: CanvasBoxRect,
+  borderColor = '#2563eb',
 ): CSSProperties | null {
   const border = Math.max(1, 1.5 * invZoom);
   const isCorner =
@@ -171,7 +172,7 @@ function getHandleVisualStyle(
       width: `${size}px`,
       height: `${size}px`,
       backgroundColor: '#ffffff',
-      border: `${border}px solid #2563eb`,
+      border: `${border}px solid ${borderColor}`,
       borderRadius: `${2 * invZoom}px`,
       boxShadow: `0 ${1 * invZoom}px ${3 * invZoom}px rgba(0, 0, 0, 0.35)`,
       pointerEvents: 'none',
@@ -185,7 +186,7 @@ function getHandleVisualStyle(
       width: `${16 * invZoom}px`,
       height: `${5 * invZoom}px`,
       backgroundColor: '#ffffff',
-      border: `${border}px solid #2563eb`,
+      border: `${border}px solid ${borderColor}`,
       borderRadius: `${999 * invZoom}px`,
       boxShadow: `0 ${1 * invZoom}px ${3 * invZoom}px rgba(0, 0, 0, 0.35)`,
       pointerEvents: 'none',
@@ -197,7 +198,7 @@ function getHandleVisualStyle(
     width: `${5 * invZoom}px`,
     height: `${16 * invZoom}px`,
     backgroundColor: '#ffffff',
-    border: `${border}px solid #2563eb`,
+    border: `${border}px solid ${borderColor}`,
     borderRadius: `${999 * invZoom}px`,
     boxShadow: `0 ${1 * invZoom}px ${3 * invZoom}px rgba(0, 0, 0, 0.35)`,
     pointerEvents: 'none',
@@ -552,6 +553,8 @@ export function SelectionOverlay({
   const isDraggingOnThisArtboard =
     canvasDrag !== null && canvasDrag.breakpoint === breakpoint;
   const isResizing = resizePreview !== null;
+  const isComponentInstance = selectedNode?.type === 'componentInstance';
+  const isHoveredComponent = hoveredNode?.type === 'componentInstance';
 
   const selectionStroke = (isActiveArtboard ? 2 : 1.5) * invZoom;
   const hoverStroke = 1.25 * invZoom;
@@ -596,7 +599,9 @@ export function SelectionOverlay({
               top: `${hoveredRect.top}px`,
               width: `${hoveredRect.width}px`,
               height: `${hoveredRect.height}px`,
-              boxShadow: `inset 0 0 0 ${hoverStroke}px rgba(96, 165, 250, 0.85)`,
+              boxShadow: isHoveredComponent
+                ? `inset 0 0 0 ${hoverStroke}px rgba(192, 132, 252, 0.9)`
+                : `inset 0 0 0 ${hoverStroke}px rgba(96, 165, 250, 0.85)`,
             }}
           >
             <div
@@ -612,7 +617,12 @@ export function SelectionOverlay({
                   hoveredRect.top < 22 * invZoom ? 'top left' : 'bottom left',
               }}
             >
-              <span className="inline-flex items-center rounded bg-blue-500/85 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white shadow-sm whitespace-nowrap">
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none text-white shadow-sm whitespace-nowrap ${
+                  isHoveredComponent ? 'bg-purple-500/90' : 'bg-blue-500/85'
+                }`}
+              >
+                {isHoveredComponent && <Component className="h-2.5 w-2.5 shrink-0" />}
                 {hoveredNode.name}
               </span>
             </div>
@@ -743,9 +753,11 @@ export function SelectionOverlay({
               : {
                   boxShadow: isEditingSelected
                     ? `0 0 0 ${selectionStroke}px #6366f1`
-                    : isActiveArtboard
-                      ? `0 0 0 ${selectionStroke}px #3b82f6`
-                      : `0 0 0 ${selectionStroke}px rgba(59, 130, 246, 0.65)`,
+                    : isComponentInstance
+                      ? `0 0 0 ${selectionStroke}px ${isActiveArtboard ? '#a855f7' : 'rgba(168, 85, 247, 0.7)'}`
+                      : isActiveArtboard
+                        ? `0 0 0 ${selectionStroke}px #3b82f6`
+                        : `0 0 0 ${selectionStroke}px rgba(59, 130, 246, 0.65)`,
                 }),
           }}
         >
@@ -766,11 +778,18 @@ export function SelectionOverlay({
                 className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white shadow-md whitespace-nowrap ${
                   isEditingSelected
                     ? 'bg-indigo-600'
-                    : isActiveArtboard
-                      ? 'bg-blue-600'
-                      : 'bg-blue-600/80'
+                    : isComponentInstance
+                      ? isActiveArtboard
+                        ? 'bg-purple-600'
+                        : 'bg-purple-600/80'
+                      : isActiveArtboard
+                        ? 'bg-blue-600'
+                        : 'bg-blue-600/80'
                 }`}
               >
+                {isComponentInstance && (
+                  <Component className="h-2.5 w-2.5 shrink-0" />
+                )}
                 {selectedNode.locked && (
                   <Lock className="h-2.5 w-2.5 shrink-0" />
                 )}
@@ -796,6 +815,7 @@ export function SelectionOverlay({
                 handle,
                 invZoom,
                 selectedRect,
+                isComponentInstance ? '#9333ea' : '#2563eb',
               );
               return (
                 <div

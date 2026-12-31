@@ -17,7 +17,8 @@ export type NodeType =
   | 'button'
   | 'link'
   | 'icon'
-  | 'embed';
+  | 'embed'
+  | 'componentInstance';
 
 export type ContainerNodeType = 'frame' | 'stack';
 
@@ -241,6 +242,72 @@ export interface ResponsiveStyles {
 }
 
 /* -------------------------------------------------------------------------- */
+/*                       Interactive States & Motion                          */
+/* -------------------------------------------------------------------------- */
+
+export type InteractiveState = 'default' | 'hover' | 'active';
+export type EditableInteractiveState = 'hover' | 'active';
+
+export type TransitionEasing =
+  | 'ease'
+  | 'ease-in'
+  | 'ease-out'
+  | 'ease-in-out'
+  | 'linear'
+  | 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+export interface NodeInteractiveStates {
+  hover?: Partial<StyleProps>;
+  active?: Partial<StyleProps>;
+  transitionDurationMs?: number;
+  transitionEasing?: TransitionEasing;
+}
+
+export type AnimationTrigger = 'onLoad' | 'inView';
+
+export type AnimationPreset =
+  | 'none'
+  | 'fade'
+  | 'slideUp'
+  | 'slideDown'
+  | 'slideLeft'
+  | 'slideRight'
+  | 'scale';
+
+export interface NodeAnimation {
+  trigger: AnimationTrigger;
+  preset: AnimationPreset;
+  durationMs: number;
+  delayMs: number;
+  distancePx?: number;
+  easing?: string;
+  once?: boolean;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                           Reusable Components                              */
+/* -------------------------------------------------------------------------- */
+
+export type ExposedPropKind = 'text' | 'image' | 'href';
+
+export interface ExposedComponentProp {
+  key: string;
+  label: string;
+  kind: ExposedPropKind;
+  nodeId: string;
+  field: 'content' | 'label' | 'src' | 'alt' | 'href';
+  defaultValue: string;
+}
+
+export interface ComponentDefinition {
+  id: string;
+  name: string;
+  rootNodeId: string;
+  nodes: Record<string, BuilderNode>;
+  exposedProps: ExposedComponentProp[];
+}
+
+/* -------------------------------------------------------------------------- */
 /*                                 Node Props                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -300,6 +367,11 @@ export interface EmbedNodeProps {
   title?: string;
 }
 
+export interface ComponentInstanceNodeProps {
+  componentId: string;
+  propOverrides?: Record<string, string>;
+}
+
 export interface NodePropsMap {
   frame: FrameNodeProps;
   stack: StackNodeProps;
@@ -309,6 +381,7 @@ export interface NodePropsMap {
   link: LinkNodeProps;
   icon: IconNodeProps;
   embed: EmbedNodeProps;
+  componentInstance: ComponentInstanceNodeProps;
 }
 
 export type AnyNodeProps = NodePropsMap[NodeType];
@@ -321,6 +394,8 @@ export interface BaseBuilderNode<T extends NodeType> {
   childrenIds: string[];
   props: NodePropsMap[T];
   styles: ResponsiveStyles;
+  states?: NodeInteractiveStates;
+  animation?: NodeAnimation;
   locked: boolean;
   hidden: boolean;
 }
@@ -403,6 +478,8 @@ export interface ProjectDocument {
   pages: Record<string, Page>;
   /** Single source of truth: normalized flat node map */
   nodes: Record<string, BuilderNode>;
+  /** Reusable master component definitions (non-breaking optional extension) */
+  components?: Record<string, ComponentDefinition>;
 }
 
 /** Alias preserved for ergonomics */

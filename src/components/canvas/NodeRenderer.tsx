@@ -40,6 +40,8 @@ import {
   type ParentLayoutContext,
 } from '../../utils/resolveStyles';
 import { renderSanitizedHtml } from '../../utils/sanitizeHtml';
+import { ComponentInstanceRenderer } from './ComponentInstanceRenderer';
+import { useNodeMotion } from './useNodeMotion';
 
 function SanitizedEmbed({
   html,
@@ -248,6 +250,16 @@ export function NodeRenderer({
   const isEditing = useEditorUIStore(
     (s) => s.editingNodeId === nodeId && s.activeBreakpoint === breakpoint,
   );
+  const previewState = useEditorUIStore((s) =>
+    !s.isPreviewMode && s.selectedNodeId === nodeId ? s.activeState : 'default',
+  );
+  const nodeRef = useRef<HTMLElement | null>(null);
+  const { motionClassName, motionStyle } = useNodeMotion({
+    nodeId,
+    animation: node?.animation,
+    isPreviewMode,
+    elementRef: nodeRef,
+  });
 
   if (!node || node.hidden) {
     return null;
@@ -257,14 +269,19 @@ export function NodeRenderer({
   const rawStyle = resolveStyles(node, breakpoint, tokens, {
     parentLayout,
     useCssVars: true,
+    previewState,
   });
 
   // Ensure root page frame renders against a stable 900px artboard viewport baseline
   // rather than the host browser window's 100vh when scaled inside the infinite canvas.
-  const style: CSSProperties =
+  const baseStyle: CSSProperties =
     node.parentId === null && rawStyle.minHeight === '100vh'
       ? { ...rawStyle, minHeight: '900px' }
       : rawStyle;
+  const style: CSSProperties = isEditing
+    ? baseStyle
+    : { ...baseStyle, ...motionStyle };
+  const motionClass = !isEditing && motionClassName ? motionClassName : undefined;
 
   const childParentLayout: ParentLayoutContext = {
     display: bpStyles.display,
@@ -314,14 +331,33 @@ export function NodeRenderer({
     'data-node-id': node.id,
     'data-artboard-bp': breakpoint,
   };
+  const setNodeRef = (el: HTMLElement | null) => {
+    nodeRef.current = el;
+  };
 
   switch (node.type) {
+    case 'componentInstance': {
+      return (
+        <ComponentInstanceRenderer
+          node={node}
+          breakpoint={breakpoint}
+          parentLayout={parentLayout}
+          previewState={previewState}
+          onClick={handleClick}
+          onMouseOver={handleMouseOver}
+          onMouseOut={handleMouseOut}
+        />
+      );
+    }
+
     case 'frame':
     case 'stack': {
       const Tag = (node.props.tag ?? 'div') as ElementType;
       return (
         <Tag
+          ref={setNodeRef}
           {...dataAttrs}
+          className={motionClass}
           style={style}
           onClick={handleClick}
           onMouseOver={handleMouseOver}
@@ -369,7 +405,9 @@ export function NodeRenderer({
           : style;
       return (
         <Tag
+          ref={setNodeRef}
           {...dataAttrs}
+          className={motionClass}
           style={textStyle}
           onClick={handleClick}
           onDoubleClick={handleDoubleClick}
@@ -384,7 +422,9 @@ export function NodeRenderer({
     case 'image': {
       return (
         <img
+          ref={setNodeRef}
           {...dataAttrs}
+          className={motionClass}
           src={node.props.src}
           alt={node.props.alt}
           loading={node.props.loading ?? 'lazy'}
@@ -422,7 +462,9 @@ export function NodeRenderer({
       }
       return (
         <button
+          ref={setNodeRef}
           {...dataAttrs}
+          className={motionClass}
           type="button"
           disabled={isPreviewMode ? Boolean(node.props.disabled) : false}
           style={style}
@@ -461,7 +503,9 @@ export function NodeRenderer({
       }
       return (
         <a
+          ref={setNodeRef}
           {...dataAttrs}
+          className={motionClass}
           href={node.props.href}
           target={isPreviewMode ? node.props.target : undefined}
           rel={node.props.rel}
@@ -485,7 +529,9 @@ export function NodeRenderer({
       const IconComponent = ICON_REGISTRY[node.props.name] ?? Sparkles;
       return (
         <span
+          ref={setNodeRef}
           {...dataAttrs}
+          className={motionClass}
           style={style}
           onClick={handleClick}
           onMouseOver={handleMouseOver}
@@ -504,7 +550,9 @@ export function NodeRenderer({
       const hasHtml = Boolean(node.props.html && node.props.html.trim().length > 0);
       return (
         <div
+          ref={setNodeRef}
           {...dataAttrs}
+          className={motionClass}
           style={style}
           onClick={handleClick}
           onMouseOver={handleMouseOver}

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Breakpoint } from '../types/builder';
+import type { Breakpoint, InteractiveState } from '../types/builder';
 
 export type LeftPanelTab = 'layers' | 'insert' | 'tokens';
 export type CanvasViewMode = 'all' | 'single';
@@ -53,6 +53,8 @@ export interface EditorUIState {
   editingNodeId: string | null;
   canvasDrag: CanvasDragState | null;
   activeBreakpoint: Breakpoint;
+  activeState: InteractiveState;
+  previewAnimationNonce: Record<string, number>;
   viewMode: CanvasViewMode;
   zoom: number;
   pan: ViewportPan;
@@ -68,6 +70,8 @@ export interface EditorUIActions {
   setEditingNodeId: (nodeId: string | null) => void;
   setCanvasDrag: (drag: CanvasDragState | null) => void;
   setActiveBreakpoint: (breakpoint: Breakpoint) => void;
+  setActiveState: (state: InteractiveState) => void;
+  triggerAnimationPreview: (nodeId: string) => void;
   setViewMode: (mode: CanvasViewMode) => void;
   setZoom: (zoom: number) => void;
   setPan: (pan: ViewportPan) => void;
@@ -87,6 +91,8 @@ export const useEditorUIStore = create<EditorUIStore>()((set) => ({
   editingNodeId: null,
   canvasDrag: null,
   activeBreakpoint: 'desktop',
+  activeState: 'default',
+  previewAnimationNonce: {},
   viewMode: 'all',
   zoom: 0.45,
   pan: { x: 48, y: 56 },
@@ -99,6 +105,7 @@ export const useEditorUIStore = create<EditorUIStore>()((set) => ({
     set((state) => ({
       selectedNodeId: nodeId,
       editingNodeId: state.editingNodeId === nodeId ? state.editingNodeId : null,
+      activeState: state.selectedNodeId === nodeId ? state.activeState : 'default',
     })),
 
   setHoveredNode: (nodeId) => set({ hoveredNodeId: nodeId }),
@@ -112,6 +119,16 @@ export const useEditorUIStore = create<EditorUIStore>()((set) => ({
       activeBreakpoint: breakpoint,
       editingNodeId:
         state.activeBreakpoint === breakpoint ? state.editingNodeId : null,
+    })),
+
+  setActiveState: (activeState) => set({ activeState }),
+
+  triggerAnimationPreview: (nodeId) =>
+    set((state) => ({
+      previewAnimationNonce: {
+        ...state.previewAnimationNonce,
+        [nodeId]: (state.previewAnimationNonce[nodeId] ?? 0) + 1,
+      },
     })),
 
   setViewMode: (viewMode) => set({ viewMode }),
@@ -137,7 +154,12 @@ export const useEditorUIStore = create<EditorUIStore>()((set) => ({
     set({
       isPreviewMode: enabled,
       ...(enabled
-        ? { hoveredNodeId: null, editingNodeId: null, canvasDrag: null }
+        ? {
+            hoveredNodeId: null,
+            editingNodeId: null,
+            canvasDrag: null,
+            activeState: 'default' as const,
+          }
         : {}),
     }),
 

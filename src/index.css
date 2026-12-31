@@ -112,3 +112,38 @@ dialog::backdrop {
   background-position: 0 0, 0 4px, 4px -4px, -4px 0;
   background-color: #18181b;
 }
+
+/* Pure CSS Motion Engine keyframes (zero runtime dependency) */
+@keyframes jervese-enter {
+  from {
+    opacity: var(--jv-enter-from-opacity, 0);
+    transform: var(--jv-enter-from-transform, none);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.jv-anim-hidden {
+  opacity: var(--jv-enter-from-opacity, 0) !important;
+  transform: var(--jv-enter-from-transform, none) !important;
+}
+
+.jv-anim-playing {
+  animation-name: jervese-enter;
+  animation-duration: var(--jv-enter-duration, 550ms);
+  animation-delay: var(--jv-enter-delay, 0ms);
+  animation-timing-function: var(--jv-enter-easing, cubic-bezier(0.22, 1, 0.36, 1));
+  animation-fill-mode: both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jv-anim-hidden {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .jv-anim-playing {
+    animation: none !important;
+  }
+}

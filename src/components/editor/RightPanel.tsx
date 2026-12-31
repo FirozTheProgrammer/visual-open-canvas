@@ -1,26 +1,24 @@
-import { useEffect, useState } from 'react';
 import {
-  Copy,
-  Eye,
-  EyeOff,
   Lock,
   Monitor,
   RotateCcw,
   SlidersHorizontal,
   Smartphone,
   Tablet,
-  Trash2,
-  Unlock,
 } from 'lucide-react';
 import type { Breakpoint, StyleProps } from '../../types/builder';
 import { useBuilderStore } from '../../store/useBuilderStore';
 import { useEditorUIStore } from '../../store/useEditorUIStore';
 import { AppearanceSection } from '../inspector/AppearanceSection';
+import { ComponentInstanceSection } from '../inspector/ComponentInstanceSection';
 import { LayoutSection } from '../inspector/LayoutSection';
+import { MotionSection } from '../inspector/MotionSection';
 import { PropsSection } from '../inspector/PropsSection';
 import { SizeSection } from '../inspector/SizeSection';
 import { SpacingSection } from '../inspector/SpacingSection';
+import { StateSwitcherBar } from '../inspector/StateSwitcherBar';
 import { TypographySection } from '../inspector/TypographySection';
+import { RightPanelHeader } from './RightPanelHeader';
 
 const BP_LABELS: Record<
   Breakpoint,
@@ -44,27 +42,17 @@ export function RightPanel() {
   const pages = useBuilderStore((s) => s.pages);
   const activePageId = useBuilderStore((s) => s.activePageId);
   const breakpoints = useBuilderStore((s) => s.breakpoints);
-  const renameNode = useBuilderStore((s) => s.renameNode);
-  const duplicateNode = useBuilderStore((s) => s.duplicateNode);
-  const deleteNode = useBuilderStore((s) => s.deleteNode);
-  const toggleLock = useBuilderStore((s) => s.toggleLock);
-  const toggleVisibility = useBuilderStore((s) => s.toggleVisibility);
   const resetNodeStyleProp = useBuilderStore((s) => s.resetNodeStyleProp);
 
   const selectedNodeId = useEditorUIStore((s) => s.selectedNodeId);
   const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
+  const activeState = useEditorUIStore((s) => s.activeState);
   const selectNode = useEditorUIStore((s) => s.selectNode);
 
   const selectedNode = selectedNodeId ? nodes[selectedNodeId] : undefined;
   const pageRootId = pages[activePageId]?.rootId ?? null;
   const bpInfo = BP_LABELS[activeBreakpoint];
   const BpIcon = bpInfo.Icon;
-
-  const [nameInput, setNameInput] = useState(selectedNode?.name ?? '');
-
-  useEffect(() => {
-    setNameInput(selectedNode?.name ?? '');
-  }, [selectedNode?.id, selectedNode?.name]);
 
   if (!selectedNode) {
     return (
@@ -109,7 +97,6 @@ export function RightPanel() {
     );
   }
 
-  const isRoot = selectedNode.parentId === null;
   const overrideKeys =
     activeBreakpoint === 'desktop'
       ? []
@@ -117,122 +104,25 @@ export function RightPanel() {
           selectedNode.styles[activeBreakpoint] ?? {},
         ) as (keyof StyleProps)[]);
   const overrideCount = overrideKeys.length;
+  const isInstance = selectedNode.type === 'componentInstance';
   const showTypography = TYPOGRAPHY_NODE_TYPES.has(selectedNode.type);
-
-  const commitRename = () => {
-    const trimmed = nameInput.trim();
-    if (trimmed && trimmed !== selectedNode.name) {
-      renameNode(selectedNode.id, trimmed);
-    } else {
-      setNameInput(selectedNode.name);
-    }
-  };
 
   return (
     <aside
       aria-label="Inspector panel"
       className="w-[280px] shrink-0 border-l border-neutral-800/90 bg-neutral-950 flex flex-col h-full z-20"
     >
-      {/* Header: Active Breakpoint, Editable Name & Quick Actions */}
-      <div className="border-b border-neutral-800/90 p-3 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center rounded-md bg-neutral-800/90 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-neutral-300">
-            {selectedNode.type}
-          </span>
+      <RightPanelHeader
+        node={selectedNode}
+        activeBreakpoint={activeBreakpoint}
+        breakpointWidth={breakpoints[activeBreakpoint]}
+      />
 
-          <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/15 px-2 py-0.5 text-[11px] font-medium text-indigo-300 ring-1 ring-indigo-500/30">
-            <BpIcon className="h-3 w-3" />
-            <span>
-              {bpInfo.label} · {breakpoints[activeBreakpoint]}
-            </span>
-          </span>
-        </div>
+      {/* Interactive State Switcher (Default | Hover | Active) */}
+      <StateSwitcherBar node={selectedNode} />
 
-        <input
-          id="inspector-node-name"
-          aria-label="Layer name"
-          type="text"
-          value={nameInput}
-          onChange={(e) => setNameInput(e.target.value)}
-          onBlur={commitRename}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.currentTarget.blur();
-            }
-            if (e.key === 'Escape') {
-              setNameInput(selectedNode.name);
-              e.currentTarget.blur();
-            }
-          }}
-          className="h-7 w-full rounded-md border border-neutral-800 bg-neutral-900 px-2 text-xs font-medium text-neutral-100 outline-none focus:border-indigo-500 transition-colors"
-        />
-
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => toggleVisibility(selectedNode.id)}
-              title={selectedNode.hidden ? 'Show node' : 'Hide node'}
-              className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-[10px] font-medium transition-colors cursor-pointer ${
-                selectedNode.hidden
-                  ? 'bg-amber-500/15 text-amber-300'
-                  : 'bg-neutral-900 text-neutral-300 hover:bg-neutral-800'
-              }`}
-            >
-              {selectedNode.hidden ? (
-                <EyeOff className="h-3 w-3" />
-              ) : (
-                <Eye className="h-3 w-3" />
-              )}
-              <span>{selectedNode.hidden ? 'Hidden' : 'Visible'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleLock(selectedNode.id)}
-              title={selectedNode.locked ? 'Unlock node' : 'Lock node'}
-              className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-[10px] font-medium transition-colors cursor-pointer ${
-                selectedNode.locked
-                  ? 'bg-amber-500/15 text-amber-300'
-                  : 'bg-neutral-900 text-neutral-300 hover:bg-neutral-800'
-              }`}
-            >
-              {selectedNode.locked ? (
-                <Lock className="h-3 w-3" />
-              ) : (
-                <Unlock className="h-3 w-3" />
-              )}
-              <span>{selectedNode.locked ? 'Locked' : 'Unlocked'}</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={isRoot}
-              onClick={() => duplicateNode(selectedNode.id)}
-              title="Duplicate (⌘D)"
-              aria-label="Duplicate node"
-              className="flex h-6 w-6 items-center justify-center rounded-md bg-neutral-900 text-neutral-300 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-            >
-              <Copy className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              disabled={isRoot || selectedNode.locked}
-              onClick={() => deleteNode(selectedNode.id)}
-              title="Delete (⌫)"
-              aria-label="Delete node"
-              className="flex h-6 w-6 items-center justify-center rounded-md bg-neutral-900 text-red-400 hover:bg-red-500/15 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-            >
-              <Trash2 className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Responsive Override Bar */}
-      {activeBreakpoint !== 'desktop' && (
+      {/* Responsive Override Bar (Default state on tablet/mobile) */}
+      {activeState === 'default' && activeBreakpoint !== 'desktop' && (
         <div className="flex items-center justify-between border-b border-neutral-800/80 bg-blue-500/5 px-3 py-1.5 text-[10px]">
           <span className="inline-flex items-center gap-1.5 text-neutral-300">
             <span
@@ -275,12 +165,23 @@ export function RightPanel() {
         <div
           className={selectedNode.locked ? 'pointer-events-none opacity-55' : ''}
         >
-          <LayoutSection key={`layout-${selectedNode.id}-${activeBreakpoint}`} node={selectedNode} />
+          {isInstance && <ComponentInstanceSection node={selectedNode} />}
+          <LayoutSection
+            key={`layout-${selectedNode.id}-${activeBreakpoint}-${activeState}`}
+            node={selectedNode}
+          />
           <SizeSection node={selectedNode} />
-          <SpacingSection key={`spacing-${selectedNode.id}-${activeBreakpoint}`} node={selectedNode} />
+          <SpacingSection
+            key={`spacing-${selectedNode.id}-${activeBreakpoint}-${activeState}`}
+            node={selectedNode}
+          />
           {showTypography && <TypographySection node={selectedNode} />}
-          <AppearanceSection key={`appearance-${selectedNode.id}-${activeBreakpoint}`} node={selectedNode} />
-          <PropsSection node={selectedNode} />
+          <AppearanceSection
+            key={`appearance-${selectedNode.id}-${activeBreakpoint}-${activeState}`}
+            node={selectedNode}
+          />
+          <MotionSection node={selectedNode} />
+          {!isInstance && <PropsSection node={selectedNode} />}
         </div>
       </div>
     </aside>

@@ -7,6 +7,7 @@ import type {
   BuilderNode,
   DesignTokens,
   FillValue,
+  InteractiveState,
   SizeValue,
   StyleProps,
 } from '../types/builder';
@@ -20,6 +21,8 @@ export interface ParentLayoutContext {
 export interface ResolveCssOptions {
   parentLayout?: ParentLayoutContext;
   useCssVars?: boolean;
+  /** Optional interactive state to merge onto resolved styles for live canvas preview */
+  previewState?: InteractiveState;
 }
 
 /**
@@ -195,23 +198,16 @@ function applyBackground(
 }
 
 /**
- * Deterministically compiles a BuilderNode's responsive StyleProps + DesignTokens
- * into React.CSSProperties for rendering or static CSS emission.
+ * Compiles a flat StyleProps object + DesignTokens into React.CSSProperties.
+ * Shared by live node rendering and Preview Mode `:hover` / `:active` CSS generation.
  */
-export function resolveStyles(
-  node: BuilderNode,
-  breakpoint: Breakpoint,
+export function compileStylePropsToCss(
+  styles: StyleProps,
   tokens: DesignTokens,
   options?: ResolveCssOptions,
 ): CSSProperties {
-  const styles = resolveBreakpointStyles(node, breakpoint);
   const useCssVars = options?.useCssVars ?? false;
   const css: CSSProperties = {};
-
-  if (node.hidden) {
-    css.display = 'none';
-    return css;
-  }
 
   /* Layout & Positioning */
   if (styles.display) css.display = styles.display;
@@ -341,6 +337,38 @@ export function resolveStyles(
   if (styles.objectFit) css.objectFit = styles.objectFit;
   if (styles.cursor) css.cursor = styles.cursor;
   if (styles.pointerEvents) css.pointerEvents = styles.pointerEvents;
+
+  return css;
+}
+
+/**
+ * Deterministically compiles a BuilderNode's responsive StyleProps + DesignTokens
+ * (plus optional interactive state preview) into React.CSSProperties.
+ */
+export function resolveStyles(
+  node: BuilderNode,
+  breakpoint: Breakpoint,
+  tokens: DesignTokens,
+  options?: ResolveCssOptions,
+): CSSProperties {
+  if (node.hidden) {
+    return { display: 'none' };
+  }
+
+  let styles = resolveBreakpointStyles(node, breakpoint);
+  const previewState = options?.previewState ?? 'default';
+  if (previewState === 'hover' && node.states?.hover) {
+    styles = { ...styles, ...node.states.hover };
+  } else if (previewState === 'active' && node.states?.active) {
+    styles = { ...styles, ...node.states.active };
+  }
+
+  const css = compileStylePropsToCss(styles, tokens, options);
+  if (previewState !== 'default' && node.states) {
+    const duration = node.states.transitionDurationMs ?? 200;
+    const easing = node.states.transitionEasing ?? 'ease';
+    css.transition = `all ${duration}ms ${easing}`;
+  }
 
   return css;
 }

@@ -7,9 +7,6 @@ import type {
   SizeValue,
   StyleProps,
 } from '../../types/builder';
-import { useBuilderStore } from '../../store/useBuilderStore';
-import { useEditorUIStore } from '../../store/useEditorUIStore';
-import { resolveBreakpointStyles } from '../../utils/resolveStyles';
 import {
   INSPECTOR_LABEL_CLASS,
   INSPECTOR_SELECT_CLASS,
@@ -17,13 +14,13 @@ import {
   SEGMENT_BTN_BASE,
   SEGMENT_BTN_IDLE,
   SEGMENT_GROUP_CLASS,
-  isStyleOverridden,
 } from './inspectorHelpers';
 import {
   InspectorSection,
   OverrideDot,
   ScrubNumberInput,
 } from './InspectorPrimitives';
+import { useInspectorStyleContext } from './useInspectorStyleContext';
 
 const SIZE_UNITS: readonly SizeUnit[] = ['px', '%', 'vw', 'vh', 'fr'] as const;
 
@@ -164,21 +161,10 @@ function AxisSizeRow({ axis, label, nodeId, size, onChange }: AxisSizeRowProps) 
 }
 
 export function SizeSection({ node }: { node: BuilderNode }) {
-  const updateNodeStyle = useBuilderStore((s) => s.updateNodeStyle);
-  const resetNodeStyleProp = useBuilderStore((s) => s.resetNodeStyleProp);
-  const activeBreakpoint = useEditorUIStore((s) => s.activeBreakpoint);
-
-  const styles = resolveBreakpointStyles(node, activeBreakpoint);
+  const { styles, patch, reset, hasOverride } = useInspectorStyleContext(node);
   const overflow = styles.overflow ?? 'visible';
 
-  const patch = (next: Partial<StyleProps>) =>
-    updateNodeStyle(node.id, next, activeBreakpoint);
-
-  const hasSectionOverrides = isStyleOverridden(
-    node,
-    activeBreakpoint,
-    SIZE_RESET_KEYS,
-  );
+  const hasSectionOverrides = hasOverride(SIZE_RESET_KEYS);
 
   const setConstraint = (
     key: 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight',
@@ -200,7 +186,7 @@ export function SizeSection({ node }: { node: BuilderNode }) {
     <InspectorSection
       title="Size"
       showReset={hasSectionOverrides}
-      onReset={() => resetNodeStyleProp(node.id, SIZE_RESET_KEYS, activeBreakpoint)}
+      onReset={() => reset(SIZE_RESET_KEYS)}
     >
       <div className="space-y-1.5">
         <AxisSizeRow

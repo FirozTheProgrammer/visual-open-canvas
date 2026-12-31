@@ -8,7 +8,10 @@ import {
   type BreakpointConfig,
   type BuilderNode,
   type ColorToken,
+  type ComponentDefinition,
   type DesignTokens,
+  type EditableInteractiveState,
+  type NodeAnimation,
   type NodePropsMap,
   type NodeType,
   type Page,
@@ -16,8 +19,13 @@ import {
   type ResponsiveStyles,
   type StyleProps,
   type TextStyleToken,
+  type TransitionEasing,
 } from '../types/builder';
 import { createStarterProject } from '../data/starterTemplates';
+import {
+  buildComponentFromSubtree,
+  materializeInstanceSubtree,
+} from '../utils/componentOps';
 import {
   cloneSubtree,
   collectDescendantIds,
@@ -52,6 +60,8 @@ function getDefaultNodeName(type: NodeType): string {
       return 'Icon';
     case 'embed':
       return 'Embed';
+    case 'componentInstance':
+      return 'Component';
   }
 }
 
@@ -69,6 +79,7 @@ function getDefaultNodeProps<T extends NodeType>(type: T): NodePropsMap[T] {
     link: { label: 'Learn more', href: '#', target: '_self' },
     icon: { name: 'Sparkles', size: 20, strokeWidth: 2 },
     embed: { html: '', title: 'Embedded Content' },
+    componentInstance: { componentId: '', propOverrides: {} },
   };
   return deepClone(defaults[type]);
 }
@@ -170,6 +181,8 @@ function getDefaultDesktopStyles(type: NodeType): StyleProps {
         height: { mode: 'fixed', value: 360 },
         overflow: 'hidden',
       };
+    case 'componentInstance':
+      return {};
   }
 }
 
@@ -278,6 +291,8 @@ export interface BuilderDocumentState {
   pages: Record<string, Page>;
   /** Single source of truth: normalized flat node map */
   nodes: Record<string, BuilderNode>;
+  /** Reusable master component definitions */
+  components: Record<string, ComponentDefinition>;
 }
 
 export interface BuilderActions {
@@ -323,6 +338,37 @@ export interface BuilderActions {
     patch: Partial<Omit<TextStyleToken, 'id'>>,
   ) => void;
   deleteTextStyleToken: (tokenId: string) => void;
+  updateNodeStateStyle: (
+    nodeId: string,
+    state: EditableInteractiveState,
+    partialStyle: Partial<StyleProps>,
+  ) => void;
+  resetNodeStateStyleProp: (
+    nodeId: string,
+    state: EditableInteractiveState,
+    propKeys: keyof StyleProps | (keyof StyleProps)[],
+  ) => void;
+  updateNodeTransition: (
+    nodeId: string,
+    durationMs: number,
+    easing: TransitionEasing,
+  ) => void;
+  updateNodeAnimation: (
+    nodeId: string,
+    animation: NodeAnimation | undefined,
+  ) => void;
+  createComponentFromNode: (nodeId: string, name?: string) => string | null;
+  insertComponentInstance: (
+    componentId: string,
+    targetParentId?: string,
+  ) => string | null;
+  updateComponentInstanceOverride: (
+    nodeId: string,
+    propKey: string,
+    value: string | undefined,
+  ) => void;
+  detachComponentInstance: (nodeId: string) => string | null;
+  deleteComponentDefinition: (componentId: string) => void;
   toggleVisibility: (nodeId: string) => void;
   toggleLock: (nodeId: string) => void;
   loadDocument: (document: ProjectDocument) => void;
@@ -368,7 +414,13 @@ export type BuilderStore = BuilderDocumentState & BuilderActions;
 
 export type TemporalDocumentSnapshot = Pick<
   BuilderDocumentState,
-  'projectName' | 'activePageId' | 'breakpoints' | 'tokens' | 'pages' | 'nodes'
+  | 'projectName'
+  | 'activePageId'
+  | 'breakpoints'
+  | 'tokens'
+  | 'pages'
+  | 'nodes'
+  | 'components'
 >;
 
 /* -------------------------------------------------------------------------- */
@@ -390,6 +442,7 @@ export const useBuilderStore = create<BuilderStore>()(
       tokens: starterProject.tokens,
       pages: starterProject.pages,
       nodes: starterProject.nodes,
+      components: starterProject.components ?? {},
 
       setProjectName: (name) => {
         const trimmed = name.trim();
@@ -808,15 +861,26 @@ export const useBuilderStore = create<BuilderStore>()(
         const tokenRef = `token:color:${tokenId}`;
         const fallbackValue = existing.value;
 
+        const cleanNode = (node: Draft<BuilderNode>) => {
+          detachColorTokenFromStyle(node.styles.desktop, tokenRef, fallbackValue);
+          if (node.styles.tablet) {
+            detachColorTokenFromStyle(node.styles.tablet, tokenRef, fallbackValue);
+          }
+          if (node.styles.mobile) {
+            detachColorTokenFromStyle(node.styles.mobile, tokenRef, fallbackValue);
+          }
+          if (node.states?.hover) {
+            detachColorTokenFromStyle(node.states.hover, tokenRef, fallbackValue);
+          }
+          if (node.states?.active) {
+            detachColorTokenFromStyle(node.states.active, tokenRef, fallbackValue);
+          }
+        };
+
         set((draft) => {
-          for (const node of Object.values(draft.nodes)) {
-            detachColorTokenFromStyle(node.styles.desktop, tokenRef, fallbackValue);
-            if (node.styles.tablet) {
-              detachColorTokenFromStyle(node.styles.tablet, tokenRef, fallbackValue);
-            }
-            if (node.styles.mobile) {
-              detachColorTokenFromStyle(node.styles.mobile, tokenRef, fallbackValue);
-            }
+          for (const node of Object.values(draft.nodes)) cleanNode(node);
+          for (const comp of Object.values(draft.components)) {
+            for (const node of Object.values(comp.nodes)) cleanNode(node);
           }
           delete draft.tokens.colors[tokenId];
           draft.updatedAt = new Date().toISOString();
@@ -885,19 +949,245 @@ export const useBuilderStore = create<BuilderStore>()(
         const tokenRef = `token:text:${tokenId}`;
         const snapshot: TextStyleToken = { ...existing };
 
+        const cleanNode = (node: Draft<BuilderNode>) => {
+          detachTextTokenFromStyle(node.styles.desktop, tokenRef, snapshot);
+          if (node.styles.tablet) {
+            detachTextTokenFromStyle(node.styles.tablet, tokenRef, snapshot);
+          }
+          if (node.styles.mobile) {
+            detachTextTokenFromStyle(node.styles.mobile, tokenRef, snapshot);
+          }
+          if (node.states?.hover) {
+            detachTextTokenFromStyle(node.states.hover, tokenRef, snapshot);
+          }
+          if (node.states?.active) {
+            detachTextTokenFromStyle(node.states.active, tokenRef, snapshot);
+          }
+        };
+
         set((draft) => {
-          for (const node of Object.values(draft.nodes)) {
-            detachTextTokenFromStyle(node.styles.desktop, tokenRef, snapshot);
-            if (node.styles.tablet) {
-              detachTextTokenFromStyle(node.styles.tablet, tokenRef, snapshot);
-            }
-            if (node.styles.mobile) {
-              detachTextTokenFromStyle(node.styles.mobile, tokenRef, snapshot);
-            }
+          for (const node of Object.values(draft.nodes)) cleanNode(node);
+          for (const comp of Object.values(draft.components)) {
+            for (const node of Object.values(comp.nodes)) cleanNode(node);
           }
           delete draft.tokens.textStyles[tokenId];
           draft.updatedAt = new Date().toISOString();
         });
+      },
+
+      updateNodeStateStyle: (nodeId, state, partialStyle) => {
+        const target = get().nodes[nodeId];
+        if (!target || target.locked || Object.keys(partialStyle).length === 0) {
+          return;
+        }
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode || draftNode.locked) return;
+          if (!draftNode.states) draftNode.states = {};
+          const existing = draftNode.states[state] ?? {};
+          draftNode.states[state] = existing;
+          applyStylePatch(existing, partialStyle);
+          if (Object.keys(existing).length === 0) {
+            delete draftNode.states[state];
+          }
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      resetNodeStateStyleProp: (nodeId, state, propKeys) => {
+        const target = get().nodes[nodeId];
+        if (!target || target.locked) return;
+        const current = target.states?.[state];
+        if (!current) return;
+        const keys = Array.isArray(propKeys) ? propKeys : [propKeys];
+        if (!keys.some((k) => k in current)) return;
+
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          const layer = draftNode?.states?.[state];
+          if (!draftNode || draftNode.locked || !layer) return;
+          const record = layer as Record<string, unknown>;
+          for (const key of keys) delete record[key];
+          if (Object.keys(layer).length === 0 && draftNode.states) {
+            delete draftNode.states[state];
+          }
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      updateNodeTransition: (nodeId, durationMs, easing) => {
+        const target = get().nodes[nodeId];
+        if (!target || target.locked) return;
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode || draftNode.locked) return;
+          if (!draftNode.states) draftNode.states = {};
+          draftNode.states.transitionDurationMs = Math.max(0, Math.round(durationMs));
+          draftNode.states.transitionEasing = easing;
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      updateNodeAnimation: (nodeId, animation) => {
+        const target = get().nodes[nodeId];
+        if (!target || target.locked) return;
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode || draftNode.locked) return;
+          if (!animation || animation.preset === 'none') {
+            delete draftNode.animation;
+          } else {
+            draftNode.animation = deepClone(animation);
+          }
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      createComponentFromNode: (nodeId, name) => {
+        const state = get();
+        const target = state.nodes[nodeId];
+        if (
+          !target ||
+          target.parentId === null ||
+          target.locked ||
+          target.type === 'componentInstance'
+        ) {
+          return null;
+        }
+        const built = buildComponentFromSubtree(
+          state.nodes,
+          nodeId,
+          name ?? target.name,
+          state.components,
+        );
+        if (!built) return null;
+
+        const descendantsToRemove = collectDescendantIds(state.nodes, nodeId).filter(
+          (id) => id !== nodeId,
+        );
+
+        set((draft) => {
+          draft.components[built.component.id] = built.component;
+          for (const id of descendantsToRemove) {
+            delete draft.nodes[id];
+          }
+          draft.nodes[nodeId] = built.instanceNode;
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        useEditorUIStore.getState().selectNode(nodeId);
+        return built.component.id;
+      },
+
+      insertComponentInstance: (componentId, targetParentId) => {
+        const state = get();
+        const component = state.components[componentId];
+        if (!component) return null;
+        const parentId =
+          targetParentId ??
+          resolveInsertTargetId(
+            state.nodes,
+            state.pages,
+            state.activePageId,
+            useEditorUIStore.getState().selectedNodeId,
+          );
+        if (!parentId) return null;
+        return state.addNode({
+          type: 'componentInstance',
+          parentId,
+          name: component.name,
+          props: { componentId, propOverrides: {} },
+          styles: { desktop: {} },
+          select: true,
+        });
+      },
+
+      updateComponentInstanceOverride: (nodeId, propKey, value) => {
+        const target = get().nodes[nodeId];
+        if (!target || target.locked || target.type !== 'componentInstance') {
+          return;
+        }
+        set((draft) => {
+          const draftNode = draft.nodes[nodeId];
+          if (!draftNode || draftNode.locked || draftNode.type !== 'componentInstance') {
+            return;
+          }
+          if (!draftNode.props.propOverrides) {
+            draftNode.props.propOverrides = {};
+          }
+          if (value === undefined) {
+            delete draftNode.props.propOverrides[propKey];
+          } else {
+            draftNode.props.propOverrides[propKey] = value;
+          }
+          draft.updatedAt = new Date().toISOString();
+        });
+      },
+
+      detachComponentInstance: (nodeId) => {
+        const state = get();
+        const instance = state.nodes[nodeId];
+        if (!instance || instance.type !== 'componentInstance' || !instance.parentId) {
+          return null;
+        }
+        const component = state.components[instance.props.componentId];
+        if (!component) return null;
+        const expanded = materializeInstanceSubtree(component, instance);
+        if (!expanded) return null;
+
+        set((draft) => {
+          const parent = draft.nodes[instance.parentId!];
+          if (!parent) return;
+          const idx = parent.childrenIds.indexOf(nodeId);
+          if (idx === -1) return;
+          delete draft.nodes[nodeId];
+          for (const node of expanded.nodes) {
+            draft.nodes[node.id] = node;
+          }
+          parent.childrenIds.splice(idx, 1, expanded.rootId);
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        useEditorUIStore.getState().selectNode(expanded.rootId);
+        return expanded.rootId;
+      },
+
+      deleteComponentDefinition: (componentId) => {
+        const state = get();
+        const component = state.components[componentId];
+        if (!component) return;
+
+        const referencingInstances = Object.values(state.nodes).filter(
+          (n) => n.type === 'componentInstance' && n.props.componentId === componentId,
+        );
+        const ui = useEditorUIStore.getState();
+        let nextSelectedId = ui.selectedNodeId;
+
+        set((draft) => {
+          for (const instance of referencingInstances) {
+            if (instance.type !== 'componentInstance' || !instance.parentId) continue;
+            const parent = draft.nodes[instance.parentId];
+            if (!parent) continue;
+            const expanded = materializeInstanceSubtree(component, instance);
+            if (!expanded) continue;
+            const idx = parent.childrenIds.indexOf(instance.id);
+            if (idx === -1) continue;
+            delete draft.nodes[instance.id];
+            for (const node of expanded.nodes) {
+              draft.nodes[node.id] = node;
+            }
+            parent.childrenIds.splice(idx, 1, expanded.rootId);
+            if (nextSelectedId === instance.id) {
+              nextSelectedId = expanded.rootId;
+            }
+          }
+          delete draft.components[componentId];
+          draft.updatedAt = new Date().toISOString();
+        });
+
+        if (nextSelectedId !== ui.selectedNodeId) {
+          ui.selectNode(nextSelectedId);
+        }
       },
 
       toggleVisibility: (nodeId) => {
@@ -938,6 +1228,7 @@ export const useBuilderStore = create<BuilderStore>()(
           draft.tokens = deepClone(document.tokens);
           draft.pages = deepClone(document.pages);
           draft.nodes = deepClone(document.nodes);
+          draft.components = deepClone(document.components ?? {});
         });
 
         const activePage = document.pages[document.activePageId];
@@ -961,6 +1252,7 @@ export const useBuilderStore = create<BuilderStore>()(
           tokens: state.tokens,
           pages: state.pages,
           nodes: state.nodes,
+          components: state.components,
         });
       },
 
@@ -997,9 +1289,11 @@ export const useBuilderStore = create<BuilderStore>()(
         tokens: state.tokens,
         pages: state.pages,
         nodes: state.nodes,
+        components: state.components,
       }),
       equality: (pastState, currentState) =>
         pastState.nodes === currentState.nodes &&
+        pastState.components === currentState.components &&
         pastState.pages === currentState.pages &&
         pastState.activePageId === currentState.activePageId &&
         pastState.tokens === currentState.tokens &&
